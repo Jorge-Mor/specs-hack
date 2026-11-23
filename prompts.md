@@ -11,6 +11,12 @@ ShotScout took first place in week four of Snap’s Summer CLAD Hackathon. It le
 | [ShotScout source](https://github.com/simonleonmartinez/scout) | Snap links the repository from the gallery. The SPECS project is listed as `Scout/Scout.esproj`. |
 | [Simon’s account of building it](https://www.linkedin.com/posts/simon-leon-6879851b8_clad-cladsummerhackathon-activity-7502749503431577601-1BuD) | The team’s credits and description of its CLAD workflow. |
 
+### What was prepared ahead?
+
+The organizers gave the Create round August 31–September 6, 2026. The team's first timestamped research request, on Saturday, September 5 at 7:52 p.m. Pacific, already referred to a concept discussed with a teammate. It asked Claude to investigate Lens Studio and development without glasses before writing code. Neither that exchange nor the expanded log dates their initial idea or when the human-supplied 3D models were made. [Round schedule](https://lenslist.co/clad-summer-hackathon) · [Team’s expanded development log](https://drive.google.com/file/d/1jRMQGH4pkeY4KaB0v1raFGdLa8-78rdR/view)
+
+The overlapping Claude and Codex exports cover about 5 hours 28 minutes of clock time, ending Sunday at 1:19 a.m. Pacific. Their scope includes research, setup, experiments and demo iteration. Other work and Simon’s separate session sit outside that measurement. In Simon’s own 76-exchange log, he starts by cloning a repo that already contains the glasses project, a phone project and tests. He works through setup, branches so both teammates can work, and refines controls. This establishes a handoff during development. The records do not establish how many hours either person spent before August 31. [Timestamped transcripts (ZIP)](https://drive.google.com/file/d/1LMSnCRsCMDYaj3ZA14FPQx_NKpM0TSsC/view) · [Simon’s own prompts](https://drive.google.com/file/d/1S1T-d7OjKUkNUShRFk3zlzxsej_34mSi/view)
+
 ## Our dress practice prompts
 
 These are original practice prompts for our project. They are untested. Use one at a time so it is clear which change affected the interaction.
