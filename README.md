@@ -10,14 +10,25 @@ If they want the dress, they turn over the sewn-in label, choose a size, review 
 
 For the first rehearsal, a front image and a distinctive back are enough. Success means a new wearer discovers the back on their own. Work on checkout once that interaction feels good.
 
+## Run the demo
+
+```sh
+cd demo && go run .     # then open http://localhost:8026
+```
+
+This runs the whole interaction in a browser. Pinch (press and drag) the hem, pull the dress free, turn it to find the pearl buttons, then turn over the label to pick a size and order. The checkout is an offline fixture by default. With an Ophelia test key, `CHECKOUT=practice` runs the real v3 practice flow. Open **Lab** to rehearse failures and simulate the additive display, and **Rehearsal** to time a new wearer. [Details](demo/README.md)
+
 ## Where things go
 
 | I want to… | Open |
 | --- | --- |
+| Know what to do before and during the two days | [Hack day plan](hack-day.md) |
+| Build the dress in Lens Studio | [Lens kit](lens/README.md) |
+| Rehearse with a new wearer or change the checkout | [Browser rehearsal and backend](demo/README.md) |
 | See how Simon Leon and Isaiah Ballah built ShotScout, or find a prompt to try | [Prompt notebook](prompts.md) |
 | Pick my next practice session or record what worked | [Learning log](learning-log.md) |
 | Set up Lens Studio, connect Codex, look up an API, or check the event schedule | [Brussels developer guide](brussels-guide.md) |
 
-The guide includes our earlier postcard exercise. The dress concept above is the current direction. Snap's public agenda lists the start of building on Thursday morning. Bring the question about reusable code, assets, and an existing commerce backend to the organizers before treating prep work as part of the entry. [Event agenda](https://devevents.specs.com/specshackbrussels26)
+The guide includes our earlier postcard exercise. The dress concept above is the current direction. Building starts at glasses checkout, Thursday at 11:00, at The Egg, Rue Bara 175. The 09:30 opening covers the rules. Bring the question about reusable code, assets, and an existing commerce backend to the organizers before treating prep work as part of the entry. [Event agenda](https://devevents.specs.com/specshackbrussels26)
 
 After a session, add the prompt you actually used and what happened in the learning log. If you would use that prompt again, give it a permanent entry in the prompt notebook.

@@ -6,18 +6,18 @@ Start with one skill you can practice on your Mac today. Put an object in a virt
 
 ## 1. What you are walking into
 
-Snap’s first SPECS hackathon takes place in Brussels on **Thursday, December 10 and Friday, December 11, 2026**. Its theme is **“Ceci n’est pas une Lens,”** a nod to Magritte. The invitation is to make reality behave impossibly. The organizers also say the theme is optional and podium judging considers overall quality. Up to 100 developers attend, teams form on Thursday morning with up to five people, and each team borrows **one pair** for the two days. Applications closed November 20. Snap lists November 25 for final decisions. The public agenda confirms Brussels and the December dates. Use your attendee email for the street address, which I could not verify on that agenda. [Organizer’s event page](https://devevents.specs.com/specshackbrussels26) · [December announcement](https://www.reddit.com/r/Spectacles/comments/1x6rjle/specs_hack_brussels_26_our_first_hackathon_1011/)
+Snap’s first SPECS hackathon takes place in Brussels on **Thursday, December 10 and Friday, December 11, 2026**. Its theme is **“Ceci n’est pas une Lens,”** a nod to Magritte. The invitation is to make reality behave impossibly. The organizers also say the theme is optional and podium judging considers overall quality. Up to 100 developers attend, teams form on Thursday morning with up to five people, and each team borrows **one pair** for the two days. Applications closed November 20. Snap lists November 25 for final decisions. The venue is **The Egg Brussels, Rue Bara 175, 1070 Bruxelles**, with doors at 09:00 CET (event page, checked November 29). [Organizer’s event page](https://devevents.specs.com/specshackbrussels26) · [December announcement](https://www.reddit.com/r/Spectacles/comments/1x6rjle/specs_hack_brussels_26_our_first_hackathon_1011/)
 
 | Brussels local time | What it means for your team |
 |---|---|
-| Thu 09:00 / 10:00 / 11:00 | Check-in, team formation, then glasses checkout. Have a disposable sample ready to test the setup. |
+| Thu 09:00 / 09:30 / 10:00 / 11:00 | Check-in, then the opening, where the organizers explain the rules. Team formation follows, and building starts at glasses checkout. Have a disposable sample ready to test the setup. |
 | Thu 13:30 / 14:30 / 15:30 / 16:30 | Workshops cover CLAD, hand interactions and UI, Snap Cloud, then tools and demo capture. Send the relevant teammate to each. |
-| Thu 21:00 | Venue closes. Teams can take the glasses for the night and bring them back charged. |
+| Thu 19:30 / 21:00 | One teammate attends the feedback session with the SPECS team. The venue closes at 21:00. Teams take the glasses for the night and bring them back charged. |
 | Fri 13:00 | Hard submission deadline. Submit the project, category, and slides or video. |
-| Fri 13:45 / 15:15 | Stage presentations use slides or video. Judges subsequently wear the glasses at your table. Build for both audiences. |
+| Fri 13:45 / 15:15 | Stage presentations use slides or video only, with no live demos. Judges then wear the glasses at your table. Build for both audiences. |
 | Fri 17:15 / 18:00 | Awards, then closing and device return. |
 
-The prize pool is **$100,000**. Podium awards are $35,000, $22,000 and $13,000. Six $5,000 awards recognize believability, impossibility, grounding in the room, hands-on interaction, a Brussels connection and the audience vote. A team can earn one podium and one category award. I found no public rule on the reviewed agenda specifying how much project code may be written in advance. The exercises below are for practice. Use the organizer’s rules for the entry itself. [Schedule, prizes and submission format](https://devevents.specs.com/specshackbrussels26)
+The prize pool is **$100,000**. Podium awards are $35,000, $22,000 and $13,000. Six $5,000 category awards: **Most Convincing**, **Most Impossible**, **Most Grounded** (tied to the real room), **Hands-On** (grab, push or stretch), **Brussels Bend** (inspired by the city) and **People’s Choice**. A team can earn one podium and one category award. The reviewed agenda has no public rule on how much project code may be written in advance; the opening at 09:30 covers “prizes and rules.” The exercises below are for practice. Use the organizer’s rules for the entry itself. [Schedule, prizes and submission format](https://devevents.specs.com/specshackbrussels26)
 
 ## 2. What the hardware makes possible
 
@@ -36,7 +36,7 @@ SPECS are standalone, optical see-through AR glasses. The wearer sees the room d
 
 ## 3. Set up your MacBook and Codex
 
-1. Download **Lens Studio for macOS Apple silicon**. Snap released **5.25.0 on November 16**. The new SPECS setup guide specifies 5.25 or later. Choose **I’m Building For → SPECS**, then **Base Template With Examples** for learning. Use **Base Template** when you want a clean project. Save the project in its own folder. [Download](https://lensstudio.com/download) · [SPECS project setup](https://docs.lensstudio.com/get-started/set-up/set-up-lens-studio-for-specs)
+1. Download **Lens Studio for macOS Apple silicon**. Snap released **5.25.0 on November 16** and **5.25.1 on November 23**. The patch fixes a leftover preview video blocking Push to Device. The new SPECS setup guide specifies 5.25 or later. Choose **I’m Building For → SPECS**, then **Base Template With Examples** for learning. Use **Base Template** when you want a clean project. Save the project in its own folder. [Download](https://lensstudio.com/download) · [SPECS project setup](https://docs.lensstudio.com/get-started/set-up/set-up-lens-studio-for-specs)
 2. In Preview, set the device to **SPECS 27**. This is the simulator target’s name. The template has world tracking, the Interaction Kit prefab and UI Kit ready. Mouse hover and click stand in for pointing and selecting. Move around with the movement keys and drag with the right mouse button to look around. [Preview controls and limitations](https://docs.lensstudio.com/get-started/connect-and-test/preview-lenses-for-specs)
 3. To use Codex, leave that saved project open. In Lens Studio, choose **AI Assistant → AI Model Context Protocol (MCP) → Configure Server**. Start the server if it is stopped. Lens Studio writes the connection information for this project. [MCP setup](https://docs.lensstudio.com/build-with-ai/clad/set-up/mcp-server)
 4. With the Codex CLI installed, run the following in Terminal. Then use **File → Show Project in Terminal** in Lens Studio and run `codex` from **that** folder. Inside Codex, `/plugins` should show `ls-clad` and `/mcp` should show `lens-studio`. [Official Codex setup](https://docs.lensstudio.com/build-with-ai/clad/set-up/codex)
@@ -45,6 +45,8 @@ SPECS are standalone, optical see-through AR glasses. The wearer sees the room d
 codex plugin marketplace add https://github.com/lens-studio-devs/ls-extensions.git
 codex plugin add ls-clad@ls-extensions
 ```
+
+**Claude Code works the same way.** With the project open in Lens Studio, run `claude` in the project folder. Then enter `/plugin marketplace add https://github.com/lens-studio-devs/ls-extensions.git`, `/plugin install ls-clad@ls-extensions` and `/reload-plugins`. `/mcp` should list `lens-studio`. [Claude Code setup](https://docs.lensstudio.com/build-with-ai/clad/set-up/developer-mode-with-claude-code) · [Our step-by-step for the dress project](lens/README.md)
 
 **CLAD** means Closed Loop Agentic Development. The distinction you'll notice as a coder is that Codex can inspect the scene, change editor objects, run Preview and inspect the result. A TypeScript file can compile while its button still has no collider or its object sits behind the wearer. Ask the agent to demonstrate what happened in Preview. For repeatable interaction checks, Snap’s **LEAF** framework can simulate input and assert the resulting scene state. [How Snap’s engineers use CLAD and LEAF](https://eng.snap.com/specs_experiences)
 
