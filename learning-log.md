@@ -4,8 +4,8 @@
 
 | Status | Practice | How to tell it worked |
 | --- | --- | --- |
-| To try | Open a SPECS 27 project and connect CLAD | Codex or Claude Code can identify an object in the open scene and change something visible in Preview. [Steps](lens/README.md#get-to-a-running-project-with-the-least-clicking) |
-| To try | Compile `lens/Scripts` in the Fetch sample | `RecompileTypeScriptTool` reports no errors. Write down what had to change. |
+| Half done | Open a SPECS 27 project and connect CLAD | Lens Studio 5.25.0 opens `~/Projects/dress-lens`, and its MCP server answers on `localhost:50040` (43 tools). Still to do: Claude Code with the `ls-clad` plugin changes something visible in Preview. [Steps](lens/README.md#get-to-a-running-project-with-the-least-clicking) |
+| Done 2026-11-29 | Compile `lens/Scripts` in the Fetch sample | `RecompileTypeScriptTool` reports "TypeScript compilation succeeded!" with no changes needed. |
 | To try | Study a ShotScout session | Link one original prompt or session and describe the corresponding behavior you can see in the submission video. |
 | Browser ✓ · Lens to try | Pull a dress from a flat portrait | The hem follows the grab, the dress separates, and the painting shows where it came from. |
 | Browser ✓ · Lens to try | Rotate, release, and re-grab | A new wearer finds the back detail and can repeat the interaction after reset. |

@@ -11,8 +11,8 @@
 // needs Experimental APIs). The API key for Ophelia stays on the backend.
 //
 // Fetch usage follows specs-devs/samples Fetch/Assets/Scripts/FetchCatFacts.ts
-// and AI Music Gen/Assets/Scripts/MusicGenerator.ts. Not yet compiled in Lens
-// Studio: run RecompileTypeScriptTool after adding it to a project.
+// and AI Music Gen/Assets/Scripts/MusicGenerator.ts. Compiles in Lens Studio
+// 5.25.0; not yet run in a scene.
 
 export interface Line {
   name: string;

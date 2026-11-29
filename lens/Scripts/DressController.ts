@@ -8,8 +8,8 @@
 //
 // Event names and interactor fields follow the Interaction Kit 4.x docs and
 // the CLAD recipe PinchPullReleaseInteraction.ts (planecastPoint in the
-// editor, startPoint on device). Not yet compiled in Lens Studio: check
-// InteractorEvent.ts in the installed package if a field name fails.
+// editor, startPoint on device). Compiles in Lens Studio 5.25.0; not yet run
+// in a scene.
 import { Interactable } from "InteractionKit.lspkg/Components/Interaction/Interactable/Interactable";
 import { InteractableManipulation } from "InteractionKit.lspkg/Components/Interaction/InteractableManipulation/InteractableManipulation";
 import { InteractorEvent } from "InteractionKit.lspkg/Core/Interactor/InteractorEvent";

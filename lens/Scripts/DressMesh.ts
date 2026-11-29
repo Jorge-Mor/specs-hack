@@ -4,7 +4,7 @@
 //
 // MeshBuilder usage follows specs-devs/samples
 // "Industrial Sketch/Assets/Scripts/Render/MeshFactory.ts" (build, then
-// erase and re-append to update). Not yet compiled in Lens Studio.
+// erase and re-append to update). Compiles in Lens Studio 5.25.0; not yet run.
 //
 // Scene setup: put this on the dress SceneObject. Its scale sets the size in
 // cm (48 inside the painting, 75 held). Materials: two-sided, with

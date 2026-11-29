@@ -5,7 +5,7 @@
 //
 // Uses only Interactable.onTriggerEnd, Text.text and SceneObject.enabled so
 // the panel can be built from plain quads, Text and colliders (or swapped to
-// UI Kit buttons later). Not yet compiled in Lens Studio.
+// UI Kit buttons later). Compiles in Lens Studio 5.25.0; not yet run.
 import { Interactable } from "InteractionKit.lspkg/Components/Interaction/Interactable/Interactable";
 import { CheckoutClient, Outcome, Product, Quote } from "./CheckoutClient";
 
