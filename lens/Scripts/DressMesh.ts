@@ -1,0 +1,177 @@
+// Builds the dress at runtime with MeshBuilder: the flat brushstroke and the
+// garment are the same vertices (see DressShape.ts), so pulling the dress out
+// of the painting is a morph, not a model swap.
+//
+// MeshBuilder usage follows specs-devs/samples
+// "Industrial Sketch/Assets/Scripts/Render/MeshFactory.ts" (build, then
+// erase and re-append to update). Not yet compiled in Lens Studio.
+//
+// Scene setup: put this on the dress SceneObject. Its scale sets the size in
+// cm (48 inside the painting, 75 held). Materials: two-sided, with
+// Textures/dress-front.png and Textures/dress-back.png.
+import { vertex, frontUV, backUV, neckline, restPeel, smoothstep, Peel, PEARL_VS } from "./DressShape";
+
+const NU = 48; // columns per half
+const NV = 64; // rows neckline → hem
+const FLOATS = 8; // position 3, normal 3, uv 2
+
+interface Shell {
+  theta0: number;
+  builder: MeshBuilder;
+  visual: RenderMeshVisual;
+  uvs: number[];
+  indices: number[];
+}
+
+@component
+export class DressMesh extends BaseScriptComponent {
+  @input frontMaterial: Material;
+  @input backMaterial: Material;
+  @input
+  @hint("Sphere prefab of radius 1; eleven are placed down the centre back")
+  pearlPrefab: ObjectPrefab;
+  @input
+  @hint("Sewn-in label, a child of this object; shown once the dress is a garment")
+  tag: SceneObject;
+
+  morph = 0;
+  peel: Peel = restPeel();
+
+  private shells: Shell[] = [];
+  private pearls: SceneObject[] = [];
+  private grid: number[] = [];
+
+  onAwake() {
+    this.shells = [
+      this.makeShell(-Math.PI / 2, frontUV, this.frontMaterial, "dress-front"),
+      this.makeShell(Math.PI / 2, backUV, this.backMaterial, "dress-back"),
+    ];
+    if (this.pearlPrefab) {
+      for (let i = 0; i < PEARL_VS.length; i++) this.pearls.push(this.pearlPrefab.instantiate(this.getSceneObject()));
+    }
+    this.apply();
+  }
+
+  // morph 0 = painted brushstroke, 1 = garment.
+  setShape(morph: number, peel: Peel) {
+    this.morph = morph;
+    this.peel = peel;
+    this.apply();
+  }
+
+  private makeShell(theta0: number, uvFn: (theta: number, v: number) => [number, number], material: Material, name: string): Shell {
+    const obj = global.scene.createSceneObject(name);
+    obj.setParent(this.getSceneObject());
+    const visual = obj.createComponent("Component.RenderMeshVisual") as RenderMeshVisual;
+    visual.mainMaterial = material;
+    const builder = new MeshBuilder([
+      { name: "position", components: 3 },
+      { name: "normal", components: 3, normalized: true },
+      { name: "texture0", components: 2 },
+    ]);
+    builder.topology = MeshTopology.Triangles;
+    builder.indexType = MeshIndexType.UInt16;
+
+    const uvs: number[] = [];
+    const tmp = [0, 0, 0];
+    for (let j = 0; j <= NV; j++) {
+      for (let i = 0; i <= NU; i++) {
+        const theta = theta0 + (i / NU) * Math.PI;
+        const v = vertex(theta, j / NV, 0, restPeel(), tmp);
+        const uv = uvFn(theta, v);
+        uvs.push(uv[0], uv[1]);
+      }
+    }
+    const indices: number[] = [];
+    const cols = NU + 1;
+    for (let j = 0; j < NV; j++) {
+      for (let i = 0; i < NU; i++) {
+        const a = j * cols + i;
+        const c = a + cols;
+        indices.push(a, c, a + 1, a + 1, c, c + 1);
+      }
+    }
+    return { theta0, builder, visual, uvs, indices };
+  }
+
+  private apply() {
+    for (const s of this.shells) this.rebuildShell(s);
+
+    const show = smoothstep(0.55, 1, this.morph);
+    const tmp = [0, 0, 0];
+    const top = neckline(Math.PI);
+    this.pearls.forEach((p, i) => {
+      vertex(Math.PI, (PEARL_VS[i] - top) / (1 - top), this.morph, this.peel, tmp);
+      const t = p.getTransform();
+      t.setLocalPosition(new vec3(tmp[0], tmp[1], tmp[2] - 0.006));
+      t.setLocalScale(vec3.one().uniformScale(0.0095 * Math.max(show, 0.001)));
+      p.enabled = show > 0.01;
+    });
+    if (this.tag) {
+      vertex(Math.PI, 0, this.morph, this.peel, tmp);
+      const t = this.tag.getTransform();
+      t.setLocalPosition(new vec3(tmp[0], -top + 0.012, tmp[2] + 0.004));
+      t.setLocalRotation(quat.angleAxis(Math.PI, vec3.up()));
+      this.tag.enabled = this.morph > 0.6;
+    }
+  }
+
+  private rebuildShell(s: Shell) {
+    const cols = NU + 1;
+    const rows = NV + 1;
+    const n = cols * rows;
+    if (this.grid.length !== n * 3) this.grid = new Array(n * 3);
+    const g = this.grid;
+    const tmp = [0, 0, 0];
+    for (let j = 0; j < rows; j++) {
+      for (let i = 0; i < cols; i++) {
+        vertex(s.theta0 + (i / NU) * Math.PI, j / NV, this.morph, this.peel, tmp);
+        const k = (j * cols + i) * 3;
+        g[k] = tmp[0];
+        g[k + 1] = tmp[1];
+        g[k + 2] = tmp[2];
+      }
+    }
+    // Normals from neighbouring grid points: cross(down the dress, around it)
+    // points outward on both shells.
+    const data: number[] = new Array(n * FLOATS);
+    for (let j = 0; j < rows; j++) {
+      for (let i = 0; i < cols; i++) {
+        const k = j * cols + i;
+        const l = (j * cols + Math.max(i - 1, 0)) * 3;
+        const r = (j * cols + Math.min(i + 1, NU)) * 3;
+        const u = (Math.max(j - 1, 0) * cols + i) * 3;
+        const d = (Math.min(j + 1, NV) * cols + i) * 3;
+        const ax = g[d] - g[u], ay = g[d + 1] - g[u + 1], az = g[d + 2] - g[u + 2];
+        const bx = g[r] - g[l], by = g[r + 1] - g[l + 1], bz = g[r + 2] - g[l + 2];
+        let nx = ay * bz - az * by;
+        let ny = az * bx - ax * bz;
+        let nz = ax * by - ay * bx;
+        const len = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+        nx /= len;
+        ny /= len;
+        nz /= len;
+        const o = k * FLOATS;
+        data[o] = g[k * 3];
+        data[o + 1] = g[k * 3 + 1];
+        data[o + 2] = g[k * 3 + 2];
+        data[o + 3] = nx;
+        data[o + 4] = ny;
+        data[o + 5] = nz;
+        data[o + 6] = s.uvs[k * 2];
+        data[o + 7] = s.uvs[k * 2 + 1];
+      }
+    }
+    const b = s.builder;
+    if (b.getVerticesCount() > 0) b.eraseVertices(0, b.getVerticesCount());
+    if (b.getIndicesCount() > 0) b.eraseIndices(0, b.getIndicesCount());
+    b.appendVerticesInterleaved(data);
+    b.appendIndices(s.indices);
+    if (b.isValid()) {
+      b.updateMesh();
+      s.visual.mesh = b.getMesh();
+    } else {
+      print("DressMesh: MeshBuilder rejected the dress mesh");
+    }
+  }
+}

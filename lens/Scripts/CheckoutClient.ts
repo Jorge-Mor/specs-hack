@@ -1,0 +1,143 @@
+// Calls the demo backend (demo/ in this repo) from the Lens. Same contract
+// as demo/web/js/api.js:
+//   GET  /api/product
+//   POST /api/quote  {size, idempotency_key}            -> Outcome
+//   POST /api/order  {quote_id, idempotency_key, scenario?} -> Outcome
+// Outcome.status is one of quoted | confirmed | sold_out | declined |
+// price_changed | unknown | failed. Only "confirmed" means bought; "unknown"
+// means an order may exist and must never be retried automatically.
+//
+// The backend must be served over HTTPS for a publishable Lens (plain HTTP
+// needs Experimental APIs). The API key for Ophelia stays on the backend.
+//
+// Fetch usage follows specs-devs/samples Fetch/Assets/Scripts/FetchCatFacts.ts
+// and AI Music Gen/Assets/Scripts/MusicGenerator.ts. Not yet compiled in Lens
+// Studio: run RecompileTypeScriptTool after adding it to a project.
+
+export interface Line {
+  name: string;
+  quantity: number;
+  unit_price: number;
+  line_total: number;
+}
+
+export interface Quote {
+  id: string;
+  size: string;
+  lines: Line[];
+  subtotal: number;
+  shipping: number;
+  tax: number;
+  total: number;
+  currency: string;
+  total_text: string;
+  final: boolean;
+}
+
+export interface Order {
+  number: string;
+  total: number;
+  currency: string;
+  total_text: string;
+}
+
+export interface Outcome {
+  status: string;
+  code?: string;
+  message?: string;
+  retryable?: boolean;
+  quote?: Quote;
+  order?: Order;
+}
+
+export interface Product {
+  id: string;
+  name: string;
+  maker: string;
+  description: string;
+  price: number;
+  shipping: number;
+  currency: string;
+  sizes: { label: string; available: boolean }[];
+}
+
+const NO_CONNECTION: Outcome = {
+  status: "failed",
+  retryable: true,
+  code: "offline",
+  message: "No connection to checkout. Nothing was ordered.",
+};
+
+function newKey(): string {
+  let rand = "";
+  for (let i = 0; i < 16; i++) rand += Math.floor(Math.random() * 16).toString(16);
+  return `${Date.now().toString(36)}-${rand}`;
+}
+
+@component
+export class CheckoutClient extends BaseScriptComponent {
+  @input
+  @hint("HTTPS origin of the demo backend, no trailing slash")
+  baseUrl: string = "https://example.trycloudflare.com";
+
+  private internetModule: InternetModule = require("LensStudio:InternetModule");
+
+  async product(): Promise<Product | null> {
+    try {
+      const response = await this.internetModule.fetch(`${this.baseUrl}/api/product`, {
+        method: "GET",
+        headers: { "Content-Type": "application/json" },
+      });
+      if (!response.ok) {
+        print(`CheckoutClient: GET /api/product HTTP ${response.status}`);
+        return null;
+      }
+      const data = JSON.parse(await response.text());
+      return data.product as Product;
+    } catch (e) {
+      print(`CheckoutClient: GET /api/product failed: ${e}`);
+      return null;
+    }
+  }
+
+  quote(size: string): Promise<Outcome> {
+    return this.post("/api/quote", { size: size, idempotency_key: newKey() });
+  }
+
+  async order(quoteId: string, scenario: string = ""): Promise<Outcome> {
+    const body: { [k: string]: string } = { quote_id: quoteId, idempotency_key: newKey() };
+    if (scenario) body.scenario = scenario;
+    const first = await this.post("/api/order", body);
+    if (first.code !== "offline") return first;
+    // The order may have reached the backend, which keeps placing it. The
+    // same key returns that attempt's answer instead of ordering twice.
+    const second = await this.post("/api/order", body);
+    if (second.code !== "offline") return second;
+    return {
+      status: "unknown",
+      code: "network",
+      message: "Lost the connection while placing the order. It may have gone through. Check before ordering again.",
+    };
+  }
+
+  private async post(path: string, body: object): Promise<Outcome> {
+    try {
+      const response = await this.internetModule.fetch(`${this.baseUrl}${path}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const text = await response.text();
+      try {
+        const data = JSON.parse(text) as Outcome;
+        if (typeof data.status === "string") return data;
+      } catch {
+        // fall through
+      }
+      return { status: "failed", retryable: true, code: `http_${response.status}`, message: "Checkout sent an unreadable answer. Nothing was ordered." };
+    } catch (e) {
+      print(`CheckoutClient: POST ${path} failed: ${e}`);
+      return NO_CONNECTION;
+    }
+  }
+}

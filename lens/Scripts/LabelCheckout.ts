@@ -1,0 +1,237 @@
+// The turned-over label: size → store total → explicit confirm → outcome.
+// Same states and wording as demo/web/js/label.js. Grabbing the dress or
+// opening the label never orders; only the primary button on the review
+// screen does. An "unknown" outcome offers no retry.
+//
+// Uses only Interactable.onTriggerEnd, Text.text and SceneObject.enabled so
+// the panel can be built from plain quads, Text and colliders (or swapped to
+// UI Kit buttons later). Not yet compiled in Lens Studio.
+import { Interactable } from "InteractionKit.lspkg/Components/Interaction/Interactable/Interactable";
+import { CheckoutClient, Outcome, Product, Quote } from "./CheckoutClient";
+
+type State = "sizes" | "quoting" | "review" | "placing" | "result";
+
+function money(amount: number, currency: string): string {
+  const sign = currency === "EUR" ? "€" : currency === "USD" ? "$" : currency === "GBP" ? "£" : "";
+  return sign ? `${sign}${amount.toFixed(2)}` : `${amount.toFixed(2)} ${currency}`;
+}
+
+@component
+export class LabelCheckout extends BaseScriptComponent {
+  @input client: CheckoutClient;
+  @input
+  @hint("Root of the label panel; disabled until the label is turned over")
+  panel: SceneObject;
+  @input sizeButtons: Interactable[];
+  @input sizeTexts: Text[];
+  @input titleText: Text;
+  @input bodyText: Text;
+  @input primaryButton: Interactable;
+  @input primaryText: Text;
+  @input secondaryButton: Interactable;
+  @input secondaryText: Text;
+  @input closeButton: Interactable;
+  @input
+  @hint("Rehearsal outcome sent to the backend: '', declined, unknown, sold_out, …")
+  scenario: string = "";
+
+  private product: Product | null = null;
+  private state: State = "sizes";
+  private size = "";
+  private quote: Quote | null = null;
+  private result: Outcome | null = null;
+  private resultStage: "quote" | "order" = "quote";
+  private soldOut: { [size: string]: boolean } = {};
+
+  onAwake() {
+    this.createEvent("OnStartEvent").bind(() => {
+      this.sizeButtons.forEach((b, i) => b.onTriggerEnd.add(() => this.chooseSize(i)));
+      this.primaryButton.onTriggerEnd.add(() => this.primary());
+      this.secondaryButton.onTriggerEnd.add(() => this.secondary());
+      this.closeButton.onTriggerEnd.add(() => (this.panel.enabled = false));
+      this.loadProduct();
+    });
+  }
+
+  private async loadProduct() {
+    this.product = await this.client.product();
+    this.render();
+  }
+
+  reset() {
+    this.state = "sizes";
+    this.size = "";
+    this.quote = null;
+    this.result = null;
+    this.soldOut = {};
+    this.panel.enabled = false;
+    this.render();
+  }
+
+  // Turns the label over beside the dress, facing the wearer.
+  open(dress: SceneObject, camera: SceneObject) {
+    const d = dress.getTransform();
+    const camPos = camera.getTransform().getWorldPosition();
+    const dressPos = d.getWorldPosition();
+    const toCam = camPos.sub(dressPos);
+    const flat = new vec3(toCam.x, 0, toCam.z).normalize();
+    const right = vec3.up().cross(flat).normalize();
+    const pos = dressPos.add(right.uniformScale(40)).add(new vec3(0, -30, 0)).add(flat.uniformScale(25));
+    const t = this.panel.getTransform();
+    t.setWorldPosition(pos);
+    t.setWorldRotation(quat.lookAt(flat, vec3.up()));
+    if (this.state === "result" && this.result && this.result.status !== "unknown" && this.result.status !== "confirmed") this.state = "sizes";
+    this.panel.enabled = true;
+    this.render();
+  }
+
+  private async chooseSize(i: number) {
+    if (this.state !== "sizes" || !this.product) return;
+    const s = this.product.sizes[i];
+    if (!s || !s.available || this.soldOut[s.label]) return;
+    this.size = s.label;
+    await this.requestQuote();
+  }
+
+  private async requestQuote() {
+    this.state = "quoting";
+    this.render();
+    const out = await this.client.quote(this.size);
+    if (this.state !== "quoting") return;
+    if (out.status === "quoted" && out.quote) {
+      this.quote = out.quote;
+      this.state = "review";
+    } else {
+      if (out.status === "sold_out") this.soldOut[this.size] = true;
+      this.result = out;
+      this.resultStage = "quote";
+      this.state = "result";
+    }
+    this.render();
+  }
+
+  private async placeOrder() {
+    if (!this.quote) return;
+    this.state = "placing";
+    this.render();
+    const out = await this.client.order(this.quote.id, this.scenario);
+    if (this.state !== "placing") return;
+    if (out.status === "sold_out") this.soldOut[this.size] = true;
+    this.result = out;
+    this.resultStage = "order";
+    this.state = "result";
+    this.render();
+  }
+
+  private primary() {
+    const r = this.result;
+    if (this.state === "review") this.placeOrder();
+    else if (this.state === "result" && r) {
+      if (r.status === "confirmed" || r.status === "unknown") this.panel.enabled = false;
+      else if (r.status === "sold_out") this.backToSizes();
+      else if (r.status === "price_changed" || r.code === "quote_expired") this.requestQuote();
+      else if (r.retryable || r.status === "declined") this.resultStage === "order" ? this.placeOrder() : this.requestQuote();
+    }
+  }
+
+  private secondary() {
+    if (this.state === "review" || this.state === "result") this.backToSizes();
+  }
+
+  private backToSizes() {
+    this.state = "sizes";
+    this.quote = null;
+    this.result = null;
+    this.render();
+  }
+
+  private buttons(primary: string, secondary: string) {
+    this.primaryButton.getSceneObject().enabled = primary !== "";
+    this.primaryText.text = primary;
+    this.secondaryButton.getSceneObject().enabled = secondary !== "";
+    this.secondaryText.text = secondary;
+  }
+
+  private render() {
+    const p = this.product;
+    if (!p) {
+      this.titleText.text = "Atelier Rue Bara";
+      this.bodyText.text = "The shop isn't reachable. Check the backend URL.";
+      this.buttons("", "");
+      return;
+    }
+    const pickable = this.state === "sizes";
+    p.sizes.forEach((s, i) => {
+      if (!this.sizeTexts[i]) return;
+      const out = !s.available || this.soldOut[s.label];
+      this.sizeTexts[i].text = out ? `${s.label}\nsold out` : s.label === this.size ? `[${s.label}]` : s.label;
+      this.sizeButtons[i].getSceneObject().enabled = pickable && !out;
+    });
+
+    const r = this.result;
+    switch (this.state) {
+      case "sizes":
+        this.titleText.text = p.name;
+        this.bodyText.text = `${money(p.price, p.currency)} · ${p.shipping ? money(p.shipping, p.currency) + " shipping" : "free shipping"}\nPinch a size to see your total.`;
+        this.buttons("", "");
+        break;
+      case "quoting":
+        this.titleText.text = `Size ${this.size}`;
+        this.bodyText.text = "Checking the price with the store…\nNothing is ordered until you confirm.";
+        this.buttons("", "");
+        break;
+      case "review": {
+        const q = this.quote!;
+        const lines = q.lines.map((l) => `${l.name}${l.quantity > 1 ? " × " + l.quantity : ""}  ${money(l.line_total, q.currency)}`).join("\n");
+        this.titleText.text = `Your order · size ${q.size}`;
+        this.bodyText.text = `${lines}\nShipping ${q.shipping ? money(q.shipping, q.currency) : "free"}${q.tax ? `\nTax ${money(q.tax, q.currency)}` : ""}\nTotal ${money(q.total, q.currency)}${q.final ? "" : "\nThe store says this total may change."}`;
+        this.buttons(`Confirm ${money(q.total, q.currency)}`, "Change size");
+        break;
+      }
+      case "placing":
+        this.titleText.text = "Placing the order…";
+        this.bodyText.text = "";
+        this.buttons("", "");
+        break;
+      case "result":
+        this.renderResult(r!);
+        break;
+    }
+  }
+
+  private renderResult(r: Outcome) {
+    const msg = r.message || "Nothing was ordered.";
+    switch (r.status) {
+      case "confirmed":
+        this.titleText.text = "Ordered";
+        this.bodyText.text = `Order ${r.order!.number} · ${r.order!.total_text || money(r.order!.total, r.order!.currency)}\nThe confirmation goes to your email.`;
+        this.buttons("Done", "");
+        break;
+      case "sold_out":
+        this.titleText.text = "Sold out";
+        this.bodyText.text = msg;
+        this.buttons("Choose another size", "");
+        break;
+      case "declined":
+        this.titleText.text = "Card declined";
+        this.bodyText.text = msg;
+        this.buttons("Try again", "Change size");
+        break;
+      case "price_changed":
+        this.titleText.text = "Price changed";
+        this.bodyText.text = msg;
+        this.buttons("See the new total", "");
+        break;
+      case "unknown":
+        this.titleText.text = "Check before ordering again";
+        this.bodyText.text = msg;
+        this.buttons("Done", "");
+        break;
+      default:
+        this.titleText.text = r.code === "offline" ? "No connection" : "Couldn't check out";
+        this.bodyText.text = msg;
+        if (r.code === "quote_expired") this.buttons("Check the price again", "");
+        else this.buttons(r.retryable ? "Try again" : "", "Back");
+    }
+  }
+}
