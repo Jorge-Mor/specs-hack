@@ -2,16 +2,19 @@
 //   painting  → pinch the hem and pull; the brushstroke curls off the canvas
 //   detaching → past PEEL distance it tears free, flies to the held anchor
 //               and inflates into the garment
-//   held      → grab and turn it (InteractableManipulation, rotate only);
-//               the first time its back faces the wearer, the label wakes up
+//   held      → pinch the skirt and sweep sideways to turn it like a dress on
+//               a rail; the first time its back faces the wearer, the label
+//               wakes up
 // A pinch released before the tear lets the paint settle back.
+//
+// Turning is done here rather than with InteractableManipulation: its
+// one-hand rotation only works in Direct (touch) targeting, and the garment
+// hangs out of reach at ~1.6 m, so a far pinch would never turn it.
 //
 // Event names and interactor fields follow the Interaction Kit 4.x docs and
 // the CLAD recipe PinchPullReleaseInteraction.ts (planecastPoint in the
-// editor, startPoint on device). Compiles in Lens Studio 5.25.0; not yet run
-// in a scene.
+// editor, startPoint on device). Runs in SPECS 27 Preview (Lens Studio 5.25.0).
 import { Interactable } from "InteractionKit.lspkg/Components/Interaction/Interactable/Interactable";
-import { InteractableManipulation } from "InteractionKit.lspkg/Components/Interaction/InteractableManipulation/InteractableManipulation";
 import { InteractorEvent } from "InteractionKit.lspkg/Core/Interactor/InteractorEvent";
 import { DressMesh } from "./DressMesh";
 import { LabelCheckout } from "./LabelCheckout";
@@ -29,8 +32,8 @@ export class DressController extends BaseScriptComponent {
   @hint("Interactable + collider over the lower skirt while the dress is painted")
   hem: Interactable;
   @input
-  @hint("On the dress object; rotation only, enabled once the dress is held")
-  manipulation: InteractableManipulation;
+  @hint("Interactable + collider on the skirt; enabled once the dress is held")
+  grab: Interactable;
   @input
   @hint("Interactable on the sewn-in label")
   tagInteractable: Interactable;
@@ -45,6 +48,12 @@ export class DressController extends BaseScriptComponent {
   @input
   @hint("Pull distance in cm before the brushstroke tears free")
   peelDistance: number = 20;
+  @input
+  @hint("Radians of turn per radian of hand sweep seen from the camera")
+  turnGain: number = 3.5;
+  @input
+  @hint("Interactable on the plaque: a pinch puts the dress back in the painting (reset between judges)")
+  resetButton: Interactable;
 
   private mode: Mode = "painting";
   private grabStart: vec3 | null = null;
@@ -52,6 +61,9 @@ export class DressController extends BaseScriptComponent {
   private detachT = 0;
   private detachFrom = restPeel();
   private discovered = false;
+  private yaw = 0;
+  private turnStart: vec3 | null = null;
+  private turnStartYaw = 0;
 
   onAwake() {
     this.createEvent("OnStartEvent").bind(() => {
@@ -59,9 +71,14 @@ export class DressController extends BaseScriptComponent {
       this.hem.onTriggerUpdate.add((e: InteractorEvent) => this.onHemUpdate(e));
       this.hem.onTriggerEnd.add(() => this.onHemRelease());
       this.hem.onTriggerCanceled.add(() => this.onHemRelease());
+      this.grab.onTriggerStart.add((e: InteractorEvent) => this.onTurnStart(e));
+      this.grab.onTriggerUpdate.add((e: InteractorEvent) => this.onTurnUpdate(e));
+      this.grab.onTriggerEnd.add(() => (this.turnStart = null));
+      this.grab.onTriggerCanceled.add(() => (this.turnStart = null));
       this.tagInteractable.onTriggerEnd.add(() => {
         if (this.mode === "held" && this.discovered) this.label.open(this.dress.getSceneObject(), this.camera);
       });
+      this.resetButton.onTriggerEnd.add(() => this.reset());
       this.reset();
     });
     this.createEvent("UpdateEvent").bind(() => this.onUpdate(getDeltaTime()));
@@ -72,9 +89,11 @@ export class DressController extends BaseScriptComponent {
     this.discovered = false;
     this.peelVel = 0;
     this.grabStart = null;
-    this.manipulation.enabled = false;
-    this.manipulation.setCanTranslate(false);
-    this.manipulation.setCanScale(false);
+    this.yaw = 0;
+    this.turnStart = null;
+    // The grab collider would sit in front of the painted hem, so it stays
+    // off until the dress is held.
+    this.grab.getSceneObject().enabled = false;
     this.hem.getSceneObject().enabled = true;
     this.tagInteractable.getSceneObject().enabled = false;
     this.copyPose(this.paintingAnchor, this.paintingAnchor, 0);
@@ -110,6 +129,26 @@ export class DressController extends BaseScriptComponent {
 
   private onHemRelease() {
     if (this.mode === "peeling") this.mode = "painting"; // springs back in onUpdate
+  }
+
+  private onTurnStart(e: InteractorEvent) {
+    const p = e.interactor.startPoint;
+    if (this.mode !== "held" || !p) return;
+    this.turnStart = new vec3(p.x, p.y, p.z);
+    this.turnStartYaw = this.yaw;
+  }
+
+  // Sideways sweep of the pinching hand, as the angle it subtends at the
+  // camera, so the gain doesn't depend on how far the hand is held out.
+  private onTurnUpdate(e: InteractorEvent) {
+    const p = e.interactor.startPoint;
+    if (this.mode !== "held" || !this.turnStart || !p) return;
+    const cam = this.camera.getTransform();
+    const dist = Math.max(p.sub(cam.getWorldPosition()).length, 10);
+    const sweep = p.sub(this.turnStart).dot(cam.right) / dist;
+    this.yaw = this.turnStartYaw + sweep * this.turnGain;
+    const d = this.dress.getSceneObject().getTransform();
+    d.setWorldRotation(this.heldAnchor.getTransform().getWorldRotation().multiply(quat.angleAxis(this.yaw, vec3.up())));
   }
 
   private detach() {
@@ -166,7 +205,7 @@ export class DressController extends BaseScriptComponent {
       if (t >= 1) {
         this.dress.setShape(1, restPeel());
         this.mode = "held";
-        this.manipulation.enabled = true;
+        this.grab.getSceneObject().enabled = true;
       }
     }
 

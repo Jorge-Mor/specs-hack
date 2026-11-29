@@ -18,12 +18,14 @@ cd demo && go run .     # then open http://localhost:8026
 
 This runs the whole interaction in a browser. Pinch (press and drag) the hem, pull the dress free, turn it to find the pearl buttons, then turn over the label to pick a size and order. The checkout is an offline fixture by default. With an Ophelia test key, `CHECKOUT=practice` runs the real v3 practice flow. Open **Lab** to rehearse failures and simulate the additive display, and **Rehearsal** to time a new wearer. [Details](demo/README.md)
 
+The same interaction is built as a Lens in `~/Projects/dress-lens` and runs end to end in Lens Studio's SPECS 27 Preview. It hasn't run on glasses yet. [How to run it](lens/README.md)
+
 ## Where things go
 
 | I want to… | Open |
 | --- | --- |
 | Know what to do before and during the two days | [Hack day plan](hack-day.md) |
-| Build the dress in Lens Studio | [Lens kit](lens/README.md) |
+| Open, run or change the dress Lens | [The dress Lens](lens/README.md) |
 | Rehearse with a new wearer or change the checkout | [Browser rehearsal and backend](demo/README.md) |
 | See how Simon Leon and Isaiah Ballah built ShotScout, or find a prompt to try | [Prompt notebook](prompts.md) |
 | Pick my next practice session or record what worked | [Learning log](learning-log.md) |

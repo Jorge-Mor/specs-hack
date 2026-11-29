@@ -4,12 +4,12 @@
 
 | Status | Practice | How to tell it worked |
 | --- | --- | --- |
-| Half done | Open a SPECS 27 project and connect CLAD | Lens Studio 5.25.0 opens `~/Projects/dress-lens`, and its MCP server answers on `localhost:50040` (43 tools). Still to do: Claude Code with the `ls-clad` plugin changes something visible in Preview. [Steps](lens/README.md#get-to-a-running-project-with-the-least-clicking) |
-| Done 2026-11-29 | Compile `lens/Scripts` in the Fetch sample | `RecompileTypeScriptTool` reports "TypeScript compilation succeeded!" with no changes needed. |
+| Half done | Open a SPECS 27 project and connect CLAD | Lens Studio's MCP server built the dress scene in `~/Projects/dress-lens` on November 29. Still to do: Claude Code with the `ls-clad` plugin changes something visible in Preview. [Steps](lens/README.md#working-on-it-with-clad) |
+| Done 2026-11-29 | Compile `lens/Scripts` in the Fetch sample | `RecompileTypeScriptTool` reports "TypeScript compilation succeeded!" |
 | To try | Study a ShotScout session | Link one original prompt or session and describe the corresponding behavior you can see in the submission video. |
-| Browser ✓ · Lens to try | Pull a dress from a flat portrait | The hem follows the grab, the dress separates, and the painting shows where it came from. |
-| Browser ✓ · Lens to try | Rotate, release, and re-grab | A new wearer finds the back detail and can repeat the interaction after reset. |
-| Browser ✓ · Lens to try | Inspect a product label | Available sizes and the total are visible before confirmation. A sold-out option cannot be purchased in the fixture. |
+| Browser ✓ · Preview ✓ · glasses to try | Pull a dress from a flat portrait | The hem follows the grab, the dress separates, and the painting shows where it came from. |
+| Browser ✓ · Preview ✓ · glasses to try | Rotate, release, and re-grab | A new wearer finds the back detail and can repeat the interaction after reset (pinch the plaque). |
+| Browser ✓ · Preview ✓ · glasses to try | Inspect a product label | Available sizes and the total are visible before confirmation. A sold-out option cannot be purchased in the fixture. |
 | To try | Three new wearers in the browser rehearsal | The rehearsal log says how many saw the back **on their own**. Don't mention the back. |
 | On device | Hand tracking and legibility | A new wearer can find the hem and read the label in the room lighting. Capture what Preview missed. |
 
@@ -33,6 +33,16 @@ Copy this entry when you try something. Add the newest session first.
 - Observed behavior and evidence (clip, screenshot, or commit)
 - Next change
 ```
+
+### 2026-11-29 · The dress Lens in SPECS 27 Preview
+
+- Environment: Lens Studio 5.25.0, `~/Projects/dress-lens` (Fetch sample copy). Built over Lens Studio's MCP server: VirtualScene for the scene, `ExecuteEditorCode` for box colliders, `PreviewInteractTool` for the puppet hand, Preview panel captures. Backend: `demo/` fixture behind a `cloudflared` quick tunnel.
+- Expected: pull, garment, turn, back, label, size, confirm, reset, all in Preview.
+- Observed: all of it worked: total €240, "Ordered RB-104205", the plaque reset the dress back into the painting. Three things had to change:
+  - Label buttons 7 × 5 cm at about 1.5 m were never targeted by the hand ray; a 30 × 20 cm box at the same spot was. The label now opens about 85 cm away, and each collider is larger than its quad.
+  - `InteractableManipulation` only rotates with one hand in Direct (touch) targeting, so a far pinch never turned the dress. `DressController` now turns it from the hand's sideways sweep.
+  - A plane-cast hit point stalls once the dress is edge-on (turning stuck near 90°). The hand's `startPoint` doesn't.
+- Next: install the `ls-clad` plugin in Claude Code and point it at the project; on glasses, tune `turnGain` and check the label's legibility.
 
 ### 2026-11-29 · Browser rehearsal of the whole dress interaction
 

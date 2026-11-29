@@ -6,14 +6,13 @@ Building starts **Thursday 10 December at 11:00**, when the glasses are checked 
 
 - **Browser rehearsal:** `cd demo && go run .`. It runs the whole interaction (pull, garment, back, label, order) plus failure cases, an additive-optics simulation and a rehearsal log. See [demo/README.md](demo/README.md).
 - **Checkout backend** for the Lens: an offline fixture by default. With an Ophelia test key it runs the real v3 practice flow, checked end to end on November 29: total in about 6 s, order in about 8 s at `fast` timing.
-- **Lens kit:** the dress shape, mesh, controller, label and client as Lens TypeScript, plus textures. All five scripts compile in Lens Studio 5.25.0, but none has run in a scene. See [lens/README.md](lens/README.md).
+- **The Lens:** built in `~/Projects/dress-lens`. On November 29 the whole flow ran in SPECS 27 Preview: pull, turn, back, label, size, confirm, reset. It hasn't run on glasses. See [lens/README.md](lens/README.md).
 
 ## Before Thursday
 
 | Do | Done when |
 | --- | --- |
-| ~~Install Lens Studio and git-lfs, open the Fetch sample~~ Done November 29 (`~/Projects/dress-lens`). Connect CLAD in Claude Code ([steps](lens/README.md#get-to-a-running-project-with-the-least-clicking)) | `/mcp` lists `lens-studio` and the agent changes something visible in Preview |
-| ~~Compile `lens/Scripts` in that project once~~ Done November 29 | `RecompileTypeScriptTool`: "TypeScript compilation succeeded!", with no changes needed |
+| ~~Install Lens Studio and git-lfs, build the scene~~ Done November 29 (`~/Projects/dress-lens`). Connect CLAD in Claude Code ([steps](lens/README.md#working-on-it-with-clad)) | `/mcp` lists `lens-studio` and the agent changes something visible in Preview |
 | Run three people through the browser rehearsal with one sentence: "Pull the dress out of the painting." | The rehearsal log shows how many saw the back **on their own** |
 | Decide between a virtual painting and a physical print | If you choose the print: render `portrait-void-print` from `/export.html` and print it at 90 × 120 cm, on a backing that stays flat |
 | Choose the real dress, or decide to stay with the fictional one | `demo/product.json` and the textures match a product whose front, back and sizes you can show |

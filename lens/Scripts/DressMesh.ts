@@ -4,11 +4,12 @@
 //
 // MeshBuilder usage follows specs-devs/samples
 // "Industrial Sketch/Assets/Scripts/Render/MeshFactory.ts" (build, then
-// erase and re-append to update). Compiles in Lens Studio 5.25.0; not yet run.
+// erase and re-append to update). Runs in SPECS 27 Preview (Lens Studio 5.25.0).
 //
 // Scene setup: put this on the dress SceneObject. Its scale sets the size in
 // cm (48 inside the painting, 75 held). Materials: two-sided, with
-// Textures/dress-front.png and Textures/dress-back.png.
+// Textures/dress-front.png and Textures/dress-back.png. Pearls are built here
+// from a sphere mesh, so the scene needs no prefab.
 import { vertex, frontUV, backUV, neckline, restPeel, smoothstep, Peel, PEARL_VS } from "./DressShape";
 
 const NU = 48; // columns per half
@@ -27,9 +28,11 @@ interface Shell {
 export class DressMesh extends BaseScriptComponent {
   @input frontMaterial: Material;
   @input backMaterial: Material;
+  @input pearlMesh: RenderMesh;
+  @input pearlMaterial: Material;
   @input
-  @hint("Sphere prefab of radius 1; eleven are placed down the centre back")
-  pearlPrefab: ObjectPrefab;
+  @hint("Radius of pearlMesh in its own units, so a pearl comes out 0.0095 dress units")
+  pearlMeshRadius: number = 1;
   @input
   @hint("Sewn-in label, a child of this object; shown once the dress is a garment")
   tag: SceneObject;
@@ -46,8 +49,13 @@ export class DressMesh extends BaseScriptComponent {
       this.makeShell(-Math.PI / 2, frontUV, this.frontMaterial, "dress-front"),
       this.makeShell(Math.PI / 2, backUV, this.backMaterial, "dress-back"),
     ];
-    if (this.pearlPrefab) {
-      for (let i = 0; i < PEARL_VS.length; i++) this.pearls.push(this.pearlPrefab.instantiate(this.getSceneObject()));
+    for (let i = 0; i < PEARL_VS.length; i++) {
+      const pearl = global.scene.createSceneObject(`pearl-${i}`);
+      pearl.setParent(this.getSceneObject());
+      const visual = pearl.createComponent("Component.RenderMeshVisual") as RenderMeshVisual;
+      visual.mesh = this.pearlMesh;
+      visual.mainMaterial = this.pearlMaterial;
+      this.pearls.push(pearl);
     }
     this.apply();
   }
@@ -104,7 +112,7 @@ export class DressMesh extends BaseScriptComponent {
       vertex(Math.PI, (PEARL_VS[i] - top) / (1 - top), this.morph, this.peel, tmp);
       const t = p.getTransform();
       t.setLocalPosition(new vec3(tmp[0], tmp[1], tmp[2] - 0.006));
-      t.setLocalScale(vec3.one().uniformScale(0.0095 * Math.max(show, 0.001)));
+      t.setLocalScale(vec3.one().uniformScale((0.0095 / this.pearlMeshRadius) * Math.max(show, 0.001)));
       p.enabled = show > 0.01;
     });
     if (this.tag) {

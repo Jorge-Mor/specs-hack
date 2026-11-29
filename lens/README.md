@@ -1,53 +1,78 @@
-# Lens kit for hack day
+# The dress Lens
 
-This folder holds the pieces for building the dress interaction in Lens Studio. The [browser rehearsal](../demo/README.md) runs the same interaction today, and these files port it to the Lens. **All five scripts compile in Lens Studio 5.25.0.** I checked this on November 29 by running `RecompileTypeScriptTool` over MCP in `~/Projects/dress-lens`, a copy of the Fetch sample. None of them has run in a scene yet, because the scene isn't wired. The API calls are copied from Snap's current samples, and each file names the sample it follows.
+The Lens is built and runs in Lens Studio 5.25.0, in the **`~/Projects/dress-lens`** project (a copy of Snap's Fetch sample with the Fetch content turned off). On November 29 the whole flow ran in SPECS 27 Preview, driven by Lens Studio's puppet hand:
 
-All of this was prepared before the event. At the 09:30 opening on Thursday, ask what teams may bring in. Do it before importing anything below into the entry (see [hack-day.md](../hack-day.md)).
+1. Pinch the hem and pull it: the brushstroke tears out of the painting and leaves bare linen behind.
+2. The garment hangs about 1.75 m away. Pinch it and sweep sideways to turn it.
+3. When its back first faces you, the pearl buttons and the sewn-in label are there to find. Pinch the label.
+4. The label opens about 85 cm in front of you. Sold-out M says so and can't be picked.
+5. Choose a size and the store total comes back from the demo backend over HTTPS. Confirm returns "Ordered" with an order number.
+6. Pinching the brass plaque puts the dress back in the painting, so you can reset between judges.
 
-| File | What it does | Depends on |
-| --- | --- | --- |
-| `Scripts/DressShape.ts` | Holds the shape math for the dress, the peel and the flat-to-garment morph. It's a line-for-line port of `demo/web/js/shape.js`. | Nothing. Pure TypeScript. |
-| `Scripts/DressMesh.ts` | Builds the two shells of the dress with `MeshBuilder` and places the pearls and the label. | `MeshBuilder`, `RenderMeshVisual`, `ObjectPrefab` |
-| `Scripts/DressController.ts` | Runs the hem pull, tear-free and flight to the hand, then the grab-and-turn. It also spots when the back first faces the wearer. | Interaction Kit 4.x `Interactable`, `InteractableManipulation` |
-| `Scripts/LabelCheckout.ts` | Walks the label from size to total, then confirm, then outcome. It needs only Text components and colliders. | `Interactable`, `Text` |
-| `Scripts/CheckoutClient.ts` | Calls the demo backend with `InternetModule` | `InternetModule` |
-| `Textures/` | Holds the portrait (linen and dark-void versions), the dress front and back, the label and the plaque, all drawn by `demo/web/js/art.js`. To regenerate them, open `http://localhost:8026/export.html`. | — |
+The Lens has not run on glasses yet. The scripts in `Scripts/` are the same files the project uses under `Assets/Dress/Scripts/`. Edit them here and copy them over, or edit them in the project and copy them back.
 
-## Get to a running project with the least clicking
+All of this was prepared before the event. At the 09:30 opening on Thursday, ask what teams may bring in. Do that before using any of it in the entry (see [hack-day.md](../hack-day.md)).
 
-1. **Install Lens Studio 5.25.0.** *(Installed on this Mac on November 29.)* The download is a form at [lensstudio.com/download](https://lensstudio.com/download): pick macOS · Apple silicon and accept the EULA. It doesn't ask you to sign in. ar.snap.com shows release notes for 5.25.1, but asking for that build fails with "Binary version must be one of available releases," so 5.25.0 is the latest you can download. Sending a Lens to SPECS needs a sign-in: sign Lens Studio and the SPECS app into the same SPECS account, and turn on Developer Mode in the app. [Pairing](https://docs.lensstudio.com/get-started/connect-and-test/connect-lens-studio-to-specs)
-2. **Start from the Fetch sample instead of an empty template.** *(Done on this Mac: the sample is in `~/Projects/specs-samples`, and the working copy is `~/Projects/dress-lens`, with this folder's files under `Assets/Dress/`.)* It targets 5.25.0 and already has the Interaction Kit, UI Kit and an `InternetModule` fetch. The samples repo keeps packages in Git LFS, so install that first:
+| File | What it does |
+| --- | --- |
+| `Scripts/DressShape.ts` | The dress shape, the peel and the flat-to-garment morph. It's a line-for-line port of `demo/web/js/shape.js`. |
+| `Scripts/DressMesh.ts` | Builds both shells of the dress with `MeshBuilder` and places the eleven pearls (from a sphere mesh) and the label |
+| `Scripts/DressController.ts` | Hem pull, tear-free and flight to `HeldAnchor`, sweep-to-turn, finding the back, plaque reset |
+| `Scripts/LabelCheckout.ts` | The label's size, total, confirm and outcome screens, built from Text plus colliders |
+| `Scripts/CheckoutClient.ts` | Calls the demo backend with `InternetModule` |
+| `Textures/` | Portrait (linen and dark-void versions), dress front and back, label and plaque, drawn by `demo/web/js/art.js`. Regenerate them at `http://localhost:8026/export.html`. |
+
+## Run it
+
+1. Start the backend and give it an HTTPS address. The Lens can't call plain `http://localhost`.
    ```sh
-   brew install git-lfs && git lfs install
-   git clone --filter=blob:none --sparse https://github.com/specs-devs/samples.git specs-samples
-   cd specs-samples && git sparse-checkout add Fetch
+   cd demo && go run .                                     # http://localhost:8026
+   cloudflared tunnel --url http://localhost:8026          # prints https://….trycloudflare.com
    ```
-   Open the `.esproj` in Lens Studio, or launch it from a script with `"/Applications/Lens Studio.app/Contents/MacOS/Lens Studio" path/to/project.esproj`. On this Mac the MCP server started with the window, with no Preferences changes. It listens on `localhost:50040`, and Lens Studio writes `.mcp.json` into the project folder. If it doesn't start, turn on **Core ChatTools** and **Agents Docs** in Preferences → Plugins.
-3. **Connect Claude Code via CLAD.** Do this after Lens Studio has the project open. Run `claude` from the project folder, then:
-   ```text
-   /plugin marketplace add https://github.com/lens-studio-devs/ls-extensions.git
-   /plugin install ls-clad@ls-extensions
-   /reload-plugins
-   /mcp
-   ```
-   `/mcp` should list `lens-studio`. Approve it for this project. The tools appear as `mcp__lens-studio__…`. [Claude Code setup](https://docs.lensstudio.com/build-with-ai/clad/set-up/developer-mode-with-claude-code)
-4. **Copy `Scripts/` and `Textures/` into the project's `Assets/`.** *(Already done in `~/Projects/dress-lens/Assets/Dress/`.)* Then ask the agent to wire the scene. The first prompt is below.
+   Quick-tunnel URLs change on every run. Paste the new one into **DressExperience → CheckoutClient → Base Url** and save. The saved project points at the November 29 tunnel, which is gone.
+2. Open `~/Projects/dress-lens/DressLens.esproj`. Preview is already set to SPECS 27 · Interactive. Mouse hover and click stand in for the hand ray.
+3. **Reset:** pinch the plaque under the painting.
 
-## First CLAD prompt
+## What's in the scene
 
-> Use the SPECS Experience Builder in this open project. Assets/Dress/Scripts holds five TypeScript components for Interaction Kit 4.0. They compile but have never run. Run RecompileTypeScriptTool first to confirm it's clean. Then build this scene. A framed 90 × 120 cm portrait uses Assets/Dress/Textures/portrait-linen.png and stands 1.8 m in front of the camera, its centre at eye height minus 10 cm. Add an empty `PaintingAnchor` where the neckline sits in the painting: 26 cm above the portrait's centre, 0.6 cm in front of it, scale 48. Add a `HeldAnchor` 1.6 m in front of the camera and 20 cm above eye height, scale 75. Add a `Dress` object with DressMesh, using two-sided materials with dress-front.png and dress-back.png, a small sphere prefab for the pearls, and a child label quad with label-tag.png. Add an Interactable with a box collider covering the lower 40% of the painted skirt, and an InteractableManipulation on Dress (rotation only). Add a LabelCheckout panel with four size buttons, a title, a body, primary and secondary buttons and a close button, all as Text plus colliders. Add DressController and wire everything. Run it in SPECS 27 Preview: pull the hem past 20 cm, turn the dress around, pinch the label, then show me the scene hierarchy and the Preview capture at each step.
+| Object | Role |
+| --- | --- |
+| `Portrait` | 90 × 120 cm canvas (`Painting.mat` → `portrait-linen.png`), gold frame and plaque, 2 m ahead. `PlaqueReset` is the plaque's hit box. |
+| `PaintingAnchor` / `HeldAnchor` | Empty objects that set where the dress sits in the painting (scale 48) and where it hangs once pulled (scale 70). Move them to restage. |
+| `Dress` | `DressMesh` builds `dress-front`, `dress-back` and `pearl-0…10` at runtime. Its children: `HemHit` (pull target), `GrabVolume` (turn target, lower skirt only, so it doesn't cover the label), `LabelTag` → `TagQuad` and `TagHit`. |
+| `LabelPanel` | Background, title, body, `Size0…3`, `Primary`, `Secondary`, `Close`. Hidden until the label is pinched. |
+| `DressExperience` | `CheckoutClient`, `LabelCheckout` and `DressController`, all wired |
+
+## Learned building it
+
+- **Small targets far away don't register.** Hand rays never picked a 7 × 5 cm button at about 1.5 m; a 30 × 20 cm one at the same spot worked. So the label comes to about 85 cm, and every button's collider is about 2–3 cm larger than the quad you see.
+- **`InteractableManipulation` won't turn the dress from a distance.** Its one-hand rotation only works with Direct (touch) targeting, and the dress hangs out of reach. `DressController` turns the dress itself: the sideways sweep of the pinching hand, as an angle from the camera, times `turnGain` (3.5). In Preview, three 60 cm sweeps turn it about 180°.
+- **The Preview camera starts pitched 12° down**, so the painting's top is cut off until you look up. On glasses the wearer just looks.
+- **Use the hand position to turn, not the hit point.** A plane-cast hit point stops moving once the dress is edge-on, so the turn stalled near 90°. The hand's `startPoint` keeps working.
+
+## Check these on the glasses first
+
+- **Pulling the hem:** does it feel connected? On device the pull follows `startPoint` and in the editor `planecastPoint`, as in Snap's pinch-pull recipe. If the pull feels detached, try `targetHitInfo.hit.position`.
+- **Turning:** is `turnGain` right for a real hand? A 20 cm sweep at arm's length should turn the dress about 90°.
+- **The label:** can you read it, and hit its buttons, in the room's light?
+- **Fit:** does the garment fit the field of view at `HeldAnchor`?
 
 ## The backend from the glasses
 
-`CheckoutClient.baseUrl` has to be an HTTPS origin that the glasses can reach. Plain HTTP needs Experimental APIs, and such a Lens can't be published. Choose one of these:
+`CheckoutClient.baseUrl` must be an HTTPS address the glasses can reach. Plain HTTP needs Experimental APIs, and a Lens that uses them can't be published.
 
-- **Tunnel the laptop's demo server.** Run `brew install cloudflared`, then `cloudflared tunnel --url http://localhost:8026`. That prints a `https://….trycloudflare.com` URL. You need no account, but the URL changes every run. *(Not tried yet.)*
-- **Deploy `demo/`** anywhere that serves HTTPS. It's one Go binary with its assets embedded. Set `CHECKOUT=practice` and `OPHELIA_API_KEY` on the host. Never put the key in the Lens.
-- **Snap Cloud edge function.** The Thursday 15:30 workshop covers calling backends "without running a server of your own." Porting the backend means porting `quote` and `order` from `demo/ophelia.go`, about 150 lines. Keep the server-side quote store and the rule that an `unknown` outcome is never retried.
+- **Tunnel the laptop.** Used for the Preview run above. It needs no account, but the URL changes on every run.
+- **Deploy `demo/` to an HTTPS host.** It's one Go binary with its assets embedded. Set `CHECKOUT=practice` and `OPHELIA_API_KEY` on the host, never in the Lens.
+- **Snap Cloud edge function.** The Thursday 15:30 workshop covers calling backends "without running a server of your own". The port is `quote` and `order` from `demo/ophelia.go`, about 150 lines. Keep the server-side quote store and the rule that an `unknown` outcome is never retried.
 
-## Check these on the device first
+## Working on it with CLAD
 
-- Does the hem pull feel connected on the glasses? `startPoint` (device) and `planecastPoint` (editor) follow Snap's pinch-pull recipe. If the pull feels detached, try `targetHitInfo.hit.position` instead.
-- Read the label at 1.6 m in the room light. In the browser rehearsal, the label is dark with bright text, because an additive display shows dark as see-through.
-- Does `quat.lookAt` in `LabelCheckout.open` face the panel toward the wearer? If you see the back of the panel, negate `flat`.
-- Check that the garment fits the field of view at the held anchor. A life-size midi dress at arm's length doesn't fit.
+With the project open in Lens Studio, run `claude` in `~/Projects/dress-lens`, then:
+
+```text
+/plugin marketplace add https://github.com/lens-studio-devs/ls-extensions.git
+/plugin install ls-clad@ls-extensions
+/reload-plugins
+```
+
+`/mcp` should list `lens-studio`. The server listens on `localhost:50040`, and Lens Studio writes the connection details to `.mcp.json` in the project. A useful first prompt: *"Run the dress flow in SPECS 27 Preview with PreviewInteractTool: pull HemHit 40 cm toward me, sweep GrabVolume until TagHit is enabled, pinch TagHit, pick size S, confirm, then pinch PlaqueReset. Capture the Preview panel at each step."*

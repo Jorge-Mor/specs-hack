@@ -5,7 +5,7 @@
 //
 // Uses only Interactable.onTriggerEnd, Text.text and SceneObject.enabled so
 // the panel can be built from plain quads, Text and colliders (or swapped to
-// UI Kit buttons later). Compiles in Lens Studio 5.25.0; not yet run.
+// UI Kit buttons later). Runs in SPECS 27 Preview (Lens Studio 5.25.0).
 import { Interactable } from "InteractionKit.lspkg/Components/Interaction/Interactable/Interactable";
 import { CheckoutClient, Outcome, Product, Quote } from "./CheckoutClient";
 
@@ -68,20 +68,20 @@ export class LabelCheckout extends BaseScriptComponent {
     this.render();
   }
 
-  // Turns the label over beside the dress, facing the wearer.
+  // Turns the label over in front of the wearer, to the right of the dress.
+  // Hand rays struggle with small targets at the garment's ~1.6 m, so the
+  // label comes to ~85 cm where its buttons span several degrees.
   open(dress: SceneObject, camera: SceneObject) {
-    const d = dress.getTransform();
     const camPos = camera.getTransform().getWorldPosition();
-    const dressPos = d.getWorldPosition();
-    const toCam = camPos.sub(dressPos);
-    const flat = new vec3(toCam.x, 0, toCam.z).normalize();
-    const right = vec3.up().cross(flat).normalize();
-    const pos = dressPos.add(right.uniformScale(40)).add(new vec3(0, -30, 0)).add(flat.uniformScale(25));
-    const t = this.panel.getTransform();
-    t.setWorldPosition(pos);
-    t.setWorldRotation(quat.lookAt(flat, vec3.up()));
+    const toDress = dress.getTransform().getWorldPosition().sub(camPos);
+    const fwd = new vec3(toDress.x, 0, toDress.z).normalize();
+    const right = fwd.cross(vec3.up()).normalize();
+    const pos = camPos.add(fwd.uniformScale(85)).add(right.uniformScale(22)).add(new vec3(0, -12, 0));
     if (this.state === "result" && this.result && this.result.status !== "unknown" && this.result.status !== "confirmed") this.state = "sizes";
     this.panel.enabled = true;
+    const t = this.panel.getTransform();
+    t.setWorldPosition(pos);
+    t.setWorldRotation(quat.lookAt(fwd.uniformScale(-1), vec3.up()));
     this.render();
   }
 
@@ -160,12 +160,14 @@ export class LabelCheckout extends BaseScriptComponent {
       this.buttons("", "");
       return;
     }
-    const pickable = this.state === "sizes";
+    // Sizes stay on screen while choosing (sold-out ones say so; chooseSize
+    // ignores them) and step aside for the review and result buttons.
+    const showSizes = this.state === "sizes" || this.state === "quoting";
     p.sizes.forEach((s, i) => {
       if (!this.sizeTexts[i]) return;
       const out = !s.available || this.soldOut[s.label];
       this.sizeTexts[i].text = out ? `${s.label}\nsold out` : s.label === this.size ? `[${s.label}]` : s.label;
-      this.sizeButtons[i].getSceneObject().enabled = pickable && !out;
+      this.sizeButtons[i].getSceneObject().enabled = showSizes;
     });
 
     const r = this.result;
