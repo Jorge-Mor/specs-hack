@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Ceci n’est pas une robe · SPECS rehearsal</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="style.css" />
+    <script type="importmap">
+      { "imports": { "three": "./vendor/three/three.module.js" } }
+    </script>
+  </head>
+  <body>
+    <canvas id="scene"></canvas>
+
+    <header class="hud top-left">
+      <h1>Ceci n’est pas une robe.</h1>
+      <p id="invite">Pull the dress out of the painting.</p>
+    </header>
+
+    <nav class="hud top-right">
+      <button id="btn-reset" title="Reset (R)">Reset</button>
+      <button id="btn-lab" title="Design lab (L)" aria-expanded="false">Lab</button>
+      <button id="btn-rehearsal" title="Rehearsal log (T)" aria-expanded="false">Rehearsal</button>
+    </nav>
+
+    <section id="lab" class="hud panel" hidden>
+      <h2>Design lab</h2>
+      <label class="row"><input type="checkbox" id="opt-optics" /> SPECS optics: additive display <kbd>O</kbd></label>
+      <p class="note">Virtual content adds light to the room: black is see-through, dark colours fade.</p>
+      <fieldset>
+        <legend>Painting</legend>
+        <label><input type="radio" name="painting" value="virtual" checked /> Virtual, rendered by the Lens</label>
+        <label><input type="radio" name="painting" value="print" /> Physical print on the wall</label>
+      </fieldset>
+      <fieldset>
+        <legend>Where the dress was</legend>
+        <label><input type="radio" name="patch" value="linen" checked /> Bare linen and underdrawing</label>
+        <label><input type="radio" name="patch" value="void" /> Dark void (prints well under additive light)</label>
+      </fieldset>
+      <label class="row">Checkout outcome
+        <select id="opt-scenario"></select>
+      </label>
+      <p class="note" id="checkout-mode">Checkout: connecting…</p>
+    </section>
+
+    <section id="rehearsal" class="hud panel" hidden>
+      <h2>Rehearsal</h2>
+      <label class="row">Wearer <input id="wearer" type="text" placeholder="name, first try" /></label>
+      <label class="row"><input type="checkbox" id="opt-hint" /> Turn the dress after 25 s if they haven't found the back</label>
+      <button id="btn-new-wearer">New wearer</button>
+      <ol id="log"></ol>
+      <p class="note">Events are appended to <code>rehearsals.jsonl</code> next to the server.</p>
+    </section>
+
+    <footer class="hud bottom-left" id="status"></footer>
+    <footer class="hud bottom-right">Mouse = pinch ray · press, drag, release</footer>
+
+    <script type="module" src="js/main.js"></script>
+  </body>
+</html>

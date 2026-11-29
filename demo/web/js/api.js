@@ -1,0 +1,77 @@
+// Calls the demo backend. The Lens uses the same three calls:
+//   GET  /api/product
+//   POST /api/quote  {size, idempotency_key}
+//   POST /api/order  {quote_id, idempotency_key, scenario?}
+
+// One key per attempt; a network retry of the same attempt reuses it.
+// (crypto.randomUUID is missing on plain-http LAN origins.)
+function newKey() {
+  const rand = Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join("");
+  return `${Date.now().toString(36)}-${rand}`;
+}
+
+async function post(path, body, timeoutMs) {
+  const ctrl = new AbortController();
+  const timer = timeoutMs ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+  try {
+    const res = await fetch(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal: ctrl.signal,
+    });
+    const data = await res.json().catch(() => null);
+    if (!data || typeof data.status !== "string") {
+      return { status: "failed", retryable: true, code: `http_${res.status}`, message: "The checkout service sent an unreadable answer. Nothing was ordered." };
+    }
+    return data;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const noConnection = {
+  status: "failed",
+  retryable: true,
+  code: "offline",
+  message: "No connection to checkout. Nothing was ordered.",
+};
+
+export async function fetchProduct() {
+  const res = await fetch("/api/product");
+  if (!res.ok) throw new Error(`GET /api/product: HTTP ${res.status}`);
+  return res.json();
+}
+
+// `offline` is a client-side rehearsal scenario: the request never leaves.
+export async function quote(size, scenario) {
+  if (scenario === "offline") return noConnection;
+  try {
+    // Real store drives take about a minute to reach the payment step.
+    return await post("/api/quote", { size, idempotency_key: newKey() }, 5 * 60_000);
+  } catch {
+    return noConnection;
+  }
+}
+
+export async function order(quoteId, scenario) {
+  if (scenario === "offline") return noConnection;
+  const body = { quote_id: quoteId, idempotency_key: newKey() };
+  if (scenario) body.scenario = scenario;
+  try {
+    return await post("/api/order", body);
+  } catch {
+    // The order may have reached the server, which keeps placing it. The
+    // same key returns that attempt's answer instead of ordering twice.
+    await new Promise((r) => setTimeout(r, 1500));
+    try {
+      return await post("/api/order", body);
+    } catch {
+      return {
+        status: "unknown",
+        code: "network",
+        message: "Lost the connection while placing the order. It may have gone through. Check for a confirmation before ordering again.",
+      };
+    }
+  }
+}

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Export textures · Ceci n’est pas une robe</title>
+    <link rel="icon" href="data:," />
+    <style>
+      body { font: 14px "Avenir Next", Helvetica, sans-serif; background: #1d1a17; color: #f4ead5; margin: 24px; overflow: auto; }
+      main { display: flex; flex-wrap: wrap; gap: 20px; }
+      figure { margin: 0; background: #2a2622; padding: 10px; border-radius: 8px; }
+      canvas { display: block; max-height: 260px; max-width: 260px; background: #000; }
+      a { color: #e9c46a; }
+      button { font: inherit; color: inherit; background: #3a342d; border: 1px solid #e9c46a; border-radius: 6px; padding: 6px 12px; }
+    </style>
+  </head>
+  <body>
+    <h1>Lens textures</h1>
+    <p>Drawn by <code>js/art.js</code>, the same code the rehearsal uses. Import these into Lens Studio; regenerate after changing the art.</p>
+    <main id="out"></main>
+    <h2>Print</h2>
+    <p>0.9 × 1.2 m at 5 px/mm (~127 dpi). Use the dark-void version for a physical print under an additive display.</p>
+    <button id="print-void">Render print, dark void</button>
+    <button id="print-linen">Render print, linen</button>
+    <main id="print"></main>
+    <script type="importmap">
+      { "imports": { "three": "./vendor/three/three.module.js" } }
+    </script>
+    <script type="module">
+      import { portraitTexture, dressFrontTexture, dressBackTexture, tagTexture, plaqueTexture } from "./js/art.js";
+      import { PEARL_VS } from "./js/dress.js";
+
+      function show(where, name, c) {
+        const fig = document.createElement("figure");
+        const link = document.createElement("a");
+        link.textContent = `${name}.png (${c.width}×${c.height})`;
+        link.download = `${name}.png`;
+        c.toBlob((blob) => (link.href = URL.createObjectURL(blob)), "image/png");
+        fig.append(c, link);
+        document.getElementById(where).append(fig);
+      }
+
+      show("out", "portrait-linen", portraitTexture({ patch: "linen" }));
+      show("out", "portrait-void", portraitTexture({ patch: "void" }));
+      show("out", "dress-front", dressFrontTexture());
+      show("out", "dress-back", dressBackTexture(PEARL_VS));
+      show("out", "label-tag", tagTexture());
+      show("out", "plaque", plaqueTexture());
+
+      for (const patch of ["void", "linen"]) {
+        document.getElementById(`print-${patch}`).onclick = () => show("print", `portrait-${patch}-print`, portraitTexture({ patch, scale: 5 }));
+      }
+    </script>
+  </body>
+</html>
