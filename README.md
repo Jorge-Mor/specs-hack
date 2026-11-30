@@ -16,7 +16,7 @@ For the first rehearsal, a front image and a distinctive back are enough. Succes
 cd demo && go run .     # then open http://localhost:8026
 ```
 
-This runs the whole interaction in a browser. Pinch (press and drag) the hem, pull the dress free, turn it to find the pearl buttons, then turn over the label to pick a size and order. The checkout is an offline fixture by default. With an Ophelia test key, `CHECKOUT=practice` runs the real v3 practice flow. Open **Lab** to rehearse failures and simulate the additive display, and **Rehearsal** to time a new wearer. [Details](demo/README.md)
+This runs the whole interaction in a browser. The dress is a real one: **Diane von Furstenberg's Sofia Dress in Signature Red, €615 at DVF Belgium**, built from DVF's own product photos. Pinch (press and drag) the hem, pull the gown free, turn it to see the back, then turn over the label to pick a size and order. The checkout is an offline fixture by default. With an Ophelia key, `CHECKOUT=store` shows the total from DVF's own checkout, and Confirm places a practice order that charges nothing. Open **Lab** to rehearse failures and simulate the additive display, and **Rehearsal** to time a new wearer. [Details](demo/README.md)
 
 The same interaction is built as a Lens in `~/Projects/dress-lens` and runs end to end in Lens Studio's SPECS 27 Preview. It hasn't run on glasses yet. [How to run it](lens/README.md)
 

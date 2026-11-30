@@ -68,15 +68,21 @@ export class LabelCheckout extends BaseScriptComponent {
     this.render();
   }
 
-  // Turns the label over in front of the wearer, to the right of the dress.
-  // Hand rays struggle with small targets at the garment's ~1.6 m, so the
-  // label comes to ~85 cm where its buttons span several degrees.
+  // Turns the label over in front of the wearer, where they are looking.
+  // Hand rays struggle with small targets at the garment's ~1.5 m, so the
+  // label comes to ~80 cm where its buttons span several degrees.
   open(dress: SceneObject, camera: SceneObject) {
-    const camPos = camera.getTransform().getWorldPosition();
-    const toDress = dress.getTransform().getWorldPosition().sub(camPos);
-    const fwd = new vec3(toDress.x, 0, toDress.z).normalize();
+    const cam = camera.getTransform();
+    const camPos = cam.getWorldPosition();
+    const look = cam.back; // the camera looks down its local -Z
+    let fwd = new vec3(look.x, 0, look.z);
+    if (fwd.length < 0.1) {
+      const toDress = dress.getTransform().getWorldPosition().sub(camPos);
+      fwd = new vec3(toDress.x, 0, toDress.z);
+    }
+    fwd = fwd.normalize();
     const right = fwd.cross(vec3.up()).normalize();
-    const pos = camPos.add(fwd.uniformScale(85)).add(right.uniformScale(22)).add(new vec3(0, -12, 0));
+    const pos = camPos.add(fwd.uniformScale(80)).add(right.uniformScale(12)).add(new vec3(0, -10, 0));
     if (this.state === "result" && this.result && this.result.status !== "unknown" && this.result.status !== "confirmed") this.state = "sizes";
     this.panel.enabled = true;
     const t = this.panel.getTransform();
@@ -186,7 +192,10 @@ export class LabelCheckout extends BaseScriptComponent {
         const q = this.quote!;
         const lines = q.lines.map((l) => `${l.name}${l.quantity > 1 ? " × " + l.quantity : ""}  ${money(l.line_total, q.currency)}`).join("\n");
         this.titleText.text = `Your order · size ${q.size}`;
-        this.bodyText.text = `${lines}\nShipping ${q.shipping ? money(q.shipping, q.currency) : "free"}${q.tax ? `\nTax ${money(q.tax, q.currency)}` : ""}\nTotal ${money(q.total, q.currency)}${q.final ? "" : "\nThe store says this total may change."}`;
+        const notes: string[] = [];
+        if (q.store_host) notes.push(`Total from ${q.store_host}'s own checkout.`);
+        if (!q.final) notes.push("The store says it may still change.");
+        this.bodyText.text = `${lines}\nShipping ${q.shipping ? money(q.shipping, q.currency) : "free"}${q.tax ? `\nTax ${money(q.tax, q.currency)}` : ""}\nTotal ${money(q.total, q.currency)}${notes.length ? "\n" + notes.join(" ") : ""}`;
         this.buttons(`Confirm ${money(q.total, q.currency)}`, "Change size");
         break;
       }
@@ -204,11 +213,15 @@ export class LabelCheckout extends BaseScriptComponent {
   private renderResult(r: Outcome) {
     const msg = r.message || "Nothing was ordered.";
     switch (r.status) {
-      case "confirmed":
-        this.titleText.text = "Ordered";
-        this.bodyText.text = `Order ${r.order!.number} · ${r.order!.total_text || money(r.order!.total, r.order!.currency)}\nThe confirmation goes to your email.`;
+      case "confirmed": {
+        const o = r.order!;
+        this.titleText.text = o.practice ? "Ordered (practice)" : "Ordered";
+        this.bodyText.text = o.practice
+          ? `Practice order ${o.number} · ${o.total_text || money(o.total, o.currency)}\nNothing was charged.`
+          : `Order ${o.number} · ${o.total_text || money(o.total, o.currency)}\nThe confirmation goes to your email.`;
         this.buttons("Done", "");
         break;
+      }
       case "sold_out":
         this.titleText.text = "Sold out";
         this.bodyText.text = msg;

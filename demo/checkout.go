@@ -15,11 +15,15 @@ type Product struct {
 	ID          string  `json:"id"`
 	Name        string  `json:"name"`
 	Maker       string  `json:"maker"`
+	Store       string  `json:"store"`
+	URL         string  `json:"url"`
 	Description string  `json:"description"`
 	Price       float64 `json:"price"`
 	Shipping    float64 `json:"shipping"`
 	Currency    string  `json:"currency"`
-	Sizes       []Size  `json:"sizes"`
+	// The day the price and sizes above were read off the store's page.
+	Checked string `json:"checked"`
+	Sizes   []Size `json:"sizes"`
 }
 
 type Size struct {
@@ -81,6 +85,10 @@ type Quote struct {
 	Final     bool    `json:"final"`
 	// Ophelia's booking id for the rehearsal, when the quote came from Ophelia.
 	BookingID string `json:"booking_id,omitempty"`
+	// When the store's own checkout showed this total, if it came from a
+	// real store (RFC 3339).
+	StoreCheckedAt string `json:"store_checked_at,omitempty"`
+	StoreHost      string `json:"store_host,omitempty"`
 }
 
 type Line struct {
@@ -96,6 +104,8 @@ type Order struct {
 	Currency  string  `json:"currency"`
 	TotalText string  `json:"total_text"`
 	BookingID string  `json:"booking_id,omitempty"`
+	// Placed on Ophelia's practice shop: nothing bought, nothing charged.
+	Practice bool `json:"practice,omitempty"`
 }
 
 type Scenario struct {
@@ -207,7 +217,7 @@ func (f *fixtureCheckout) Place(ctx context.Context, q Quote, _, scenario string
 	}
 	n := f.orders.Add(1)
 	return Outcome{Status: StatusConfirmed, Order: &Order{
-		Number:    fmt.Sprintf("RB-%06d", 104200+n),
+		Number:    fmt.Sprintf("DEMO-%06d", 104200+n),
 		Total:     q.Total,
 		Currency:  q.Currency,
 		TotalText: formatMoney(q.Total, q.Currency),

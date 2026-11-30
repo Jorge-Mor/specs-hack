@@ -7,13 +7,13 @@
 // erase and re-append to update). Runs in SPECS 27 Preview (Lens Studio 5.25.0).
 //
 // Scene setup: put this on the dress SceneObject. Its scale sets the size in
-// cm (48 inside the painting, 75 held). Materials: two-sided, with
-// Textures/dress-front.png and Textures/dress-back.png. Pearls are built here
-// from a sphere mesh, so the scene needs no prefab.
-import { vertex, frontUV, backUV, neckline, restPeel, smoothstep, Peel, PEARL_VS } from "./DressShape";
+// cm (75 inside the painting, 100 held). Materials: two-sided with alpha
+// cut-out, on Textures/dress-front-painted.png (the dress as paint),
+// dress-front.png and dress-back.png (the product photos).
+import { vertex, frontUV, backUV, restPeel, Peel, BACK_TOP } from "./DressShape";
 
 const NU = 48; // columns per half
-const NV = 64; // rows neckline → hem
+const NV = 96; // rows from the top of the fabric to the hem
 const FLOATS = 8; // position 3, normal 3, uv 2
 
 interface Shell {
@@ -28,11 +28,9 @@ interface Shell {
 export class DressMesh extends BaseScriptComponent {
   @input frontMaterial: Material;
   @input backMaterial: Material;
-  @input pearlMesh: RenderMesh;
-  @input pearlMaterial: Material;
   @input
-  @hint("Radius of pearlMesh in its own units, so a pearl comes out 0.0095 dress units")
-  pearlMeshRadius: number = 1;
+  @hint("The front as paint, shown while the dress is still in the painting")
+  paintedMaterial: Material;
   @input
   @hint("Sewn-in label, a child of this object; shown once the dress is a garment")
   tag: SceneObject;
@@ -41,7 +39,6 @@ export class DressMesh extends BaseScriptComponent {
   peel: Peel = restPeel();
 
   private shells: Shell[] = [];
-  private pearls: SceneObject[] = [];
   private grid: number[] = [];
 
   onAwake() {
@@ -49,14 +46,6 @@ export class DressMesh extends BaseScriptComponent {
       this.makeShell(-Math.PI / 2, frontUV, this.frontMaterial, "dress-front"),
       this.makeShell(Math.PI / 2, backUV, this.backMaterial, "dress-back"),
     ];
-    for (let i = 0; i < PEARL_VS.length; i++) {
-      const pearl = global.scene.createSceneObject(`pearl-${i}`);
-      pearl.setParent(this.getSceneObject());
-      const visual = pearl.createComponent("Component.RenderMeshVisual") as RenderMeshVisual;
-      visual.mesh = this.pearlMesh;
-      visual.mainMaterial = this.pearlMaterial;
-      this.pearls.push(pearl);
-    }
     this.apply();
   }
 
@@ -81,12 +70,9 @@ export class DressMesh extends BaseScriptComponent {
     builder.indexType = MeshIndexType.UInt16;
 
     const uvs: number[] = [];
-    const tmp = [0, 0, 0];
     for (let j = 0; j <= NV; j++) {
       for (let i = 0; i <= NU; i++) {
-        const theta = theta0 + (i / NU) * Math.PI;
-        const v = vertex(theta, j / NV, 0, restPeel(), tmp);
-        const uv = uvFn(theta, v);
+        const uv = uvFn(theta0 + (i / NU) * Math.PI, j / NV);
         uvs.push(uv[0], uv[1]);
       }
     }
@@ -104,21 +90,14 @@ export class DressMesh extends BaseScriptComponent {
 
   private apply() {
     for (const s of this.shells) this.rebuildShell(s);
-
-    const show = smoothstep(0.55, 1, this.morph);
-    const tmp = [0, 0, 0];
-    const top = neckline(Math.PI);
-    this.pearls.forEach((p, i) => {
-      vertex(Math.PI, (PEARL_VS[i] - top) / (1 - top), this.morph, this.peel, tmp);
-      const t = p.getTransform();
-      t.setLocalPosition(new vec3(tmp[0], tmp[1], tmp[2] - 0.006));
-      t.setLocalScale(vec3.one().uniformScale((0.0095 / this.pearlMeshRadius) * Math.max(show, 0.001)));
-      p.enabled = show > 0.01;
-    });
+    // The painted front gives way to the photo as the dress fills out.
+    this.shells[0].visual.mainMaterial = this.morph < 0.4 ? this.paintedMaterial : this.frontMaterial;
     if (this.tag) {
-      vertex(Math.PI, 0, this.morph, this.peel, tmp);
+      const tmp = [0, 0, 0];
+      vertex(Math.PI, BACK_TOP + 0.012, this.morph, this.peel, tmp);
       const t = this.tag.getTransform();
-      t.setLocalPosition(new vec3(tmp[0], -top + 0.012, tmp[2] + 0.004));
+      // Just outside the back's fabric (the back faces -z).
+      t.setLocalPosition(new vec3(tmp[0], tmp[1], tmp[2] - 0.006));
       t.setLocalRotation(quat.angleAxis(Math.PI, vec3.up()));
       this.tag.enabled = this.morph > 0.6;
     }

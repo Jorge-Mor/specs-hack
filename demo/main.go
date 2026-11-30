@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"embed"
 	"fmt"
 	"io/fs"
@@ -42,27 +43,52 @@ func main() {
 			log.Fatalf("FIXTURE_DELAY_MS must be a non-negative integer")
 		}
 		checkout = newFixtureCheckout(product, time.Duration(ms)*time.Millisecond)
-	case "practice":
-		customer := Customer{
-			Name:  env("DEMO_CUSTOMER_NAME", "Jorge Moreno"),
-			Email: env("DEMO_CUSTOMER_EMAIL", "specs-demo@example.com"),
-			Phone: env("DEMO_CUSTOMER_PHONE", "+32470000000"),
-			Address: CustomerAddress{
-				Street: "Rue Bara 175", City: "Brussels", State: "Brussels-Capital", ZipCode: "1070", Country: "BE",
+	case "practice", "store":
+		const practiceItem = "https://opheliapractice.com/shop/practice-day-pack"
+		cfg := opheliaConfig{
+			BaseURL:  env("OPHELIA_BASE_URL", "https://api.opheliaos.com"),
+			APIKey:   os.Getenv("OPHELIA_API_KEY"),
+			QuoteURL: env("OPHELIA_PRODUCT_URL", practiceItem),
+			OrderURL: practiceItem,
+			Timing:   env("OPHELIA_PRACTICE_TIMING", "fast"),
+			Customer: Customer{
+				Name:  env("DEMO_CUSTOMER_NAME", "Jorge Moreno"),
+				Email: env("DEMO_CUSTOMER_EMAIL", "specs-demo@example.com"),
+				Phone: env("DEMO_CUSTOMER_PHONE", "+32470000000"),
+				// The venue: the only address a real store's checkout sees.
+				Address: CustomerAddress{Street: "Rue Bara 175", City: "Bruxelles", State: "Brussels", ZipCode: "1070", Country: "BE"},
 			},
 		}
-		checkout, err = newOpheliaCheckout(
-			env("OPHELIA_BASE_URL", "https://api.opheliaos.com"),
-			os.Getenv("OPHELIA_API_KEY"),
-			env("OPHELIA_PRODUCT_URL", "https://opheliapractice.com/shop/practice-day-pack"),
-			env("OPHELIA_PRACTICE_TIMING", "fast"),
-			customer,
-		)
+		if mode == "store" {
+			// The real store's total for the dress on the label, read by
+			// rehearsing its checkout; orders still go to the practice shop.
+			cfg.QuoteURL = env("STORE_PRODUCT_URL", product.URL)
+			if cfg.QuoteURL == "" {
+				log.Fatal("CHECKOUT=store needs a url in product.json or STORE_PRODUCT_URL")
+			}
+			if cfg.QuoteTTL, err = time.ParseDuration(env("STORE_QUOTE_TTL", "45m")); err != nil {
+				log.Fatalf("STORE_QUOTE_TTL: %v", err)
+			}
+			if cfg.Refresh, err = time.ParseDuration(env("STORE_QUOTE_REFRESH", "30m")); err != nil {
+				log.Fatalf("STORE_QUOTE_REFRESH: %v", err)
+			}
+		}
+		o, err := newOpheliaCheckout(cfg)
 		if err != nil {
 			log.Fatal(err)
 		}
+		if mode == "store" {
+			var sizes []string
+			for _, s := range product.Sizes {
+				if s.Available {
+					sizes = append(sizes, s.Label)
+				}
+			}
+			go o.Warm(context.Background(), sizes)
+		}
+		checkout = o
 	default:
-		log.Fatalf("CHECKOUT must be fixture or practice, got %q", mode)
+		log.Fatalf("CHECKOUT must be fixture, practice or store, got %q", mode)
 	}
 
 	// Serve web/ from disk when run from this folder, so edits show on

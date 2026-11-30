@@ -1,11 +1,31 @@
 import * as THREE from "three";
-import { vertex, frontUV, backUV, neckline, restPeel, smoothstep } from "./shape.js";
-import { dressFrontTexture, dressBackTexture, tagTexture } from "./art.js";
+import { vertex, frontUV, backUV, restPeel, BACK_TOP } from "./shape.js";
+import { tagTexture } from "./art.js";
 
 const NU = 48; // columns per half (front or back)
-const NV = 64; // rows from neckline to hem
+const NV = 96; // rows from the top of the fabric to the hem
 
-export const PEARL_VS = Array.from({ length: 11 }, (_, i) => 0.065 + i * 0.036);
+const loader = new THREE.TextureLoader();
+
+function load(url) {
+  return new Promise((resolve, reject) =>
+    loader.load(url, (t) => {
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.anisotropy = 8;
+      resolve(t);
+    }, undefined, () => reject(new Error(`Couldn't load ${url}; run demo/tools/dress_from_photos.py`))),
+  );
+}
+
+// The textures made from the product photos (demo/tools/dress_from_photos.py).
+export async function loadDressTextures() {
+  const [front, back, painted] = await Promise.all([
+    load("textures/dress-front.png"),
+    load("textures/dress-back.png"),
+    load("textures/dress-front-painted.png"),
+  ]);
+  return { front, back, painted };
+}
 
 function shellGeometry(theta0, uvFn) {
   const cols = NU + 1;
@@ -14,61 +34,65 @@ function shellGeometry(theta0, uvFn) {
   const pos = new Float32Array(cols * rows * 3);
   const uv = new Float32Array(cols * rows * 2);
   const params = new Float32Array(cols * rows * 2);
-  const tmp = [0, 0, 0];
   for (let j = 0; j < rows; j++) {
     for (let i = 0; i < cols; i++) {
       const theta = theta0 + (i / NU) * Math.PI;
-      const t = j / NV;
+      const v = j / NV;
       const k = j * cols + i;
       params[k * 2] = theta;
-      params[k * 2 + 1] = t;
-      const v = vertex(theta, t, 0, restPeel(), tmp);
+      params[k * 2 + 1] = v;
       const [u, w] = uvFn(theta, v);
       uv[k * 2] = u;
       uv[k * 2 + 1] = w;
-      pos.set(tmp, k * 3);
     }
   }
   const idx = [];
   for (let j = 0; j < NV; j++) {
     for (let i = 0; i < NU; i++) {
       const a = j * cols + i;
-      const b = a + 1;
       const c = a + cols;
-      const d = c + 1;
-      idx.push(a, c, b, b, c, d);
+      idx.push(a, c, a + 1, a + 1, c, c + 1);
     }
   }
   g.setIndex(idx);
   g.setAttribute("position", new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
   g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
   g.userData.params = params;
-  g.computeVertexNormals();
   return g;
 }
 
-// Painted look in the canvas (unlit, emissive = the paint), fabric look once
-// it is a garment (lit). hemGlow brightens the bottom edge on hover.
-function fabricMaterial(texture) {
+// The photo already carries the studio's light and shade, so the fabric is
+// mostly self-lit; a little scene light adds depth as it turns. While it is
+// still paint, `paintMix` shows the painted texture instead of the photo.
+// The texture's alpha cuts out the neckline, straps and gaps.
+function fabricMaterial(photo, painted) {
   const m = new THREE.MeshStandardMaterial({
-    map: texture,
-    emissiveMap: texture,
+    map: photo,
+    color: new THREE.Color(0.35, 0.35, 0.35),
     emissive: new THREE.Color(1, 1, 1),
-    emissiveIntensity: 1,
-    color: new THREE.Color(0, 0, 0),
-    roughness: 0.82,
+    roughness: 0.85,
     metalness: 0,
     side: THREE.DoubleSide,
+    alphaTest: 0.5,
   });
-  m.userData.hemGlow = { value: 0 };
+  const uniforms = { hemGlow: { value: 0 }, paintMix: { value: 0 }, paintedMap: { value: painted ?? photo }, selfLit: { value: 1 } };
+  m.userData.uniforms = uniforms;
   m.onBeforeCompile = (shader) => {
-    shader.uniforms.hemGlow = m.userData.hemGlow;
+    Object.assign(shader.uniforms, uniforms);
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nuniform float hemGlow;")
+      .replace(
+        "#include <common>",
+        "#include <common>\nuniform float hemGlow;\nuniform float paintMix;\nuniform float selfLit;\nuniform sampler2D paintedMap;",
+      )
+      .replace(
+        "#include <map_fragment>",
+        `vec4 dressTex = mix(texture2D(map, vMapUv), texture2D(paintedMap, vMapUv), paintMix);
+        diffuseColor *= dressTex;`,
+      )
       .replace(
         "#include <emissivemap_fragment>",
-        `#include <emissivemap_fragment>
-        float hemBand = 1.0 - smoothstep(0.0, 0.07, vMapUv.y);
+        `totalEmissiveRadiance = dressTex.rgb * selfLit;
+        float hemBand = 1.0 - smoothstep(0.0, 0.04, vMapUv.y);
         totalEmissiveRadiance += vec3(1.0, 0.86, 0.62) * hemGlow * hemBand * 1.6;`,
       );
   };
@@ -76,53 +100,26 @@ function fabricMaterial(texture) {
 }
 
 export class Dress {
-  constructor() {
+  constructor(textures) {
     this.group = new THREE.Group();
     this.group.name = "dress";
     this.morph = 0;
     this.peel = restPeel();
 
-    const front = new THREE.CanvasTexture(dressFrontTexture());
-    const back = new THREE.CanvasTexture(dressBackTexture(PEARL_VS));
-    for (const t of [front, back]) {
-      t.colorSpace = THREE.SRGBColorSpace;
-      t.anisotropy = 8;
-    }
-    this.frontMat = fabricMaterial(front);
-    this.backMat = fabricMaterial(back);
+    this.frontMat = fabricMaterial(textures.front, textures.painted);
+    this.backMat = fabricMaterial(textures.back, null);
     this.front = new THREE.Mesh(shellGeometry(-Math.PI / 2, frontUV), this.frontMat);
     this.back = new THREE.Mesh(shellGeometry(Math.PI / 2, backUV), this.backMat);
     this.front.name = "dress-front";
     this.back.name = "dress-back";
     this.group.add(this.front, this.back);
 
-    // Pearl buttons down the centre back. Only the garment has them: the
-    // painting never showed the back.
-    const pearlGeo = new THREE.SphereGeometry(0.0095, 20, 14);
-    this.pearls = PEARL_VS.map(() => {
-      const mat = new THREE.MeshPhysicalMaterial({
-        color: 0xf6f0e6,
-        roughness: 0.22,
-        clearcoat: 1,
-        clearcoatRoughness: 0.1,
-        iridescence: 0.7,
-        iridescenceIOR: 1.6,
-        sheen: 0.4,
-        emissive: new THREE.Color(1, 0.95, 0.85),
-        emissiveIntensity: 0,
-      });
-      const p = new THREE.Mesh(pearlGeo, mat);
-      p.name = "pearl";
-      this.group.add(p);
-      return p;
-    });
-
-    // Sewn-in label peeking out of the back neckline, plus a generous
-    // invisible hit area so it is easy to pinch.
+    // Woven label inside the back neckline, plus a generous invisible hit
+    // area so it is easy to pinch.
     const tagTex = new THREE.CanvasTexture(tagTexture());
     tagTex.colorSpace = THREE.SRGBColorSpace;
     this.tag = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.1, 0.06),
+      new THREE.PlaneGeometry(0.09, 0.054),
       new THREE.MeshBasicMaterial({ map: tagTex, toneMapped: false }),
     );
     this.tag.name = "label-tag";
@@ -135,26 +132,25 @@ export class Dress {
     this.group.add(this.tag, this.tagHit);
 
     // Pinch target for the hem while the dress is still painted.
-    this.hemHit = new THREE.Mesh(new THREE.PlaneGeometry(0.86, 0.5), new THREE.MeshBasicMaterial({ visible: false }));
+    this.hemHit = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.35), new THREE.MeshBasicMaterial({ visible: false }));
     this.hemHit.position.set(0, -0.83, 0.02);
     this.hemHit.name = "hem-hit";
-    // Grab volume for rotating the garment.
-    this.grabHit = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 1.08, 16), new THREE.MeshBasicMaterial({ visible: false }));
-    this.grabHit.position.set(0, -0.52, 0);
+    // Grab volume for turning the garment: the skirt, below the label.
+    this.grabHit = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.75, 16), new THREE.MeshBasicMaterial({ visible: false }));
+    this.grabHit.position.set(0, -0.6, 0);
     this.grabHit.name = "dress-grab";
     this.group.add(this.hemHit, this.grabHit);
 
-    this.glint = -1; // seconds since the back was discovered, or -1
     this.update(0);
   }
 
   setHemGlow(v) {
-    this.frontMat.userData.hemGlow.value = v;
-    this.backMat.userData.hemGlow.value = v;
+    this.frontMat.userData.uniforms.hemGlow.value = v;
+    this.backMat.userData.uniforms.hemGlow.value = v;
   }
 
   // Re-shape both shells for the current morph and peel.
-  update(time) {
+  update() {
     const tmp = [0, 0, 0];
     for (const mesh of [this.front, this.back]) {
       const g = mesh.geometry;
@@ -171,28 +167,19 @@ export class Dress {
       g.computeBoundingSphere();
     }
 
-    // Paint → fabric: unlit emissive paint becomes lit cloth.
+    // Paint → fabric: the painted texture gives way to the photo, and a
+    // little scene light comes in so the folds read as it turns.
     const m = this.morph;
+    const f = this.frontMat.userData.uniforms;
+    f.paintMix.value = 1 - Math.min(Math.max((m - 0.1) / 0.6, 0), 1);
     for (const mat of [this.frontMat, this.backMat]) {
-      mat.color.setScalar(m);
-      mat.emissiveIntensity = 1 - 0.88 * m;
+      mat.userData.uniforms.selfLit.value = 1 - 0.35 * m;
+      mat.color.setScalar(0.6 * m);
     }
 
-    const show = smoothstep(0.55, 1, m);
-    PEARL_VS.forEach((v, i) => {
-      const top = neckline(Math.PI);
-      vertex(Math.PI, (v - top) / (1 - top), m, this.peel, tmp);
-      const p = this.pearls[i];
-      p.position.set(tmp[0], tmp[1], tmp[2] - 0.006);
-      p.scale.setScalar(Math.max(show, 0.001));
-      p.visible = show > 0.01;
-      const wave = this.glint >= 0 ? Math.max(0, 1 - Math.abs(this.glint * 9 - i - 1) / 1.5) : 0;
-      p.material.emissiveIntensity = 0.9 * wave + 0.05 * (0.5 + 0.5 * Math.sin(time * 2 + i));
-    });
-
-    const top = neckline(Math.PI);
-    vertex(Math.PI, 0, m, this.peel, tmp);
-    this.tag.position.set(tmp[0], -top + 0.012, tmp[2] + 0.004);
+    vertex(Math.PI, BACK_TOP + 0.012, m, this.peel, tmp);
+    // Just outside the back's fabric (the back faces -z).
+    this.tag.position.set(tmp[0], tmp[1], tmp[2] - 0.006);
     this.tag.rotation.set(0, Math.PI, 0);
     this.tagHit.position.copy(this.tag.position).add(new THREE.Vector3(0, -0.02, -0.01));
     this.tagHit.rotation.copy(this.tag.rotation);

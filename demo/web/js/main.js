@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "../vendor/three/addons/RoomEnvironment.js";
 import { PAINTING, DRESS_IN_PAINTING, portraitTexture, plaqueTexture } from "./art.js";
-import { Dress } from "./dress.js";
+import { Dress, loadDressTextures } from "./dress.js";
 import { LabelPanel, PANEL_SIZE } from "./label.js";
 import { Rehearsal } from "./rehearsal.js";
 import { restPeel, smoothstep } from "./shape.js";
@@ -15,9 +15,10 @@ const PAINT_POSE = {
   pos: new THREE.Vector3(PAINT_CENTER.x + DRESS_IN_PAINTING.x, PAINT_CENTER.y + DRESS_IN_PAINTING.y, PAINT_CENTER.z + 0.006),
   scale: DRESS_IN_PAINTING.scale,
 };
-// Where the garment hangs once pulled out: ~1.6 m away so all of it fits in
-// view. A life-size dress at arm's length overflows a narrow FOV.
-const HELD_POSE = { pos: new THREE.Vector3(-0.14, 1.8, -1.6), scale: 0.75 };
+// Where the garment hangs once pulled out: beside the painting, so the empty
+// patch stays in view. A floor-length gown at life size overflows a narrow
+// field of view, so it comes out ~1 m tall, ~1.5 m away.
+const HELD_POSE = { pos: new THREE.Vector3(-0.5, 1.92, -1.5), scale: 1.0 };
 const PEEL_DISTANCE = 0.2; // metres of pull before the brushstroke tears free
 const HINT_AFTER = 25; // seconds
 
@@ -83,7 +84,8 @@ scene.add(room);
 // The portrait, its frame and plaque.
 const painting = new THREE.Group();
 let patchStyle = "linen";
-const paintingTex = new THREE.CanvasTexture(portraitTexture({ patch: patchStyle }));
+const textures = await loadDressTextures();
+const paintingTex = new THREE.CanvasTexture(portraitTexture({ dressImage: textures.front.image, patch: patchStyle }));
 paintingTex.colorSpace = THREE.SRGBColorSpace;
 paintingTex.anisotropy = 8;
 const canvasMesh = new THREE.Mesh(
@@ -115,7 +117,7 @@ painting.add(canvasMesh);
 }
 scene.add(painting);
 
-const dress = new Dress();
+const dress = new Dress(textures);
 dress.group.position.copy(PAINT_POSE.pos);
 dress.group.scale.setScalar(PAINT_POSE.scale);
 setLayer(dress.group, VIRTUAL);
@@ -193,7 +195,7 @@ setPaintingMode("virtual");
 
 function setPatch(style) {
   patchStyle = style;
-  paintingTex.image = portraitTexture({ patch: style });
+  paintingTex.image = portraitTexture({ dressImage: textures.front.image, patch: style });
   paintingTex.needsUpdate = true;
 }
 
@@ -380,7 +382,7 @@ function openLabel() {
     pos: dress.tag.getWorldPosition(new THREE.Vector3()),
     scale: (0.1 * HELD_POSE.scale) / PANEL_SIZE.w,
   };
-  const pos = HELD_POSE.pos.clone().add(new THREE.Vector3(0.5, -0.36, 0.3));
+  const pos = HELD_POSE.pos.clone().add(new THREE.Vector3(0.95, -0.55, 0.35));
   const look = new THREE.Object3D();
   look.position.copy(pos);
   look.lookAt(camera.position.x, pos.y, camera.position.z);
@@ -395,7 +397,6 @@ function reset({ logIt = true } = {}) {
   S.pressed = null;
   dress.morph = 0;
   dress.peel = restPeel();
-  dress.glint = -1;
   dress.group.position.copy(PAINT_POSE.pos);
   dress.group.scale.setScalar(PAINT_POSE.scale);
   dress.group.rotation.set(0, 0, 0);
@@ -474,7 +475,6 @@ function step(dt, time) {
     const back = backFacing();
     if (!S.discovered && back > 0.55) {
       S.discovered = true;
-      dress.glint = 0;
       sound.chime();
       log("back_discovered", { unprompted: !S.hintShown, seconds_held: Number((time - S.heldSince).toFixed(1)) });
     }
@@ -487,8 +487,7 @@ function step(dt, time) {
     const tagHover = S.hovering?.kind === "tag";
     dress.tag.scale.setScalar(tagHover ? 1.15 : S.discovered ? 1 + 0.05 * Math.sin(time * 4) : 1);
   }
-  if (dress.glint >= 0) dress.glint += dt;
-  dress.update(time);
+  dress.update();
   panel.update(dt, time);
 }
 

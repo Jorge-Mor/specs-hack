@@ -1,15 +1,19 @@
 {
-  "id": "marguerite-dress",
-  "name": "The Marguerite Dress",
-  "maker": "Atelier Rue Bara",
-  "description": "Vermilion silk crepe, midi length. Eleven pearl buttons down the back.",
-  "price": 240,
+  "id": "dvf-sofia-dress-signature-red",
+  "name": "Sofia Dress",
+  "maker": "Diane von Furstenberg",
+  "store": "DVF Belgium · Rue du Grand Cerf, Bruxelles",
+  "url": "https://dvfbelgium.com/en/products/sofia-dress-1",
+  "description": "Signature Red viscose gown, ruffled off the shoulder, with ruffles winding around the back.",
+  "price": 615,
   "shipping": 0,
   "currency": "EUR",
+  "checked": "2026-11-30",
   "sizes": [
     { "label": "XS", "available": true },
     { "label": "S", "available": true },
     { "label": "M", "available": false },
-    { "label": "L", "available": true }
+    { "label": "L", "available": false },
+    { "label": "XL", "available": false }
   ]
 }

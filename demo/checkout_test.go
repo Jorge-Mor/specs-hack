@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -170,5 +171,97 @@ func TestExpiredQuoteIsRefused(t *testing.T) {
 	out := post(t, h, "/api/order", `{"quote_id":"`+q.Quote.ID+`","idempotency_key":"o1"}`)
 	if out.Code != "quote_expired" || c.places.Load() != 0 {
 		t.Fatalf("got %+v with %d attempts", out, c.places.Load())
+	}
+}
+
+// fakeOphelia answers v3 bookings: a `begin` gets the store's quote after a
+// short drive, a commit gets a practice confirmation.
+func fakeOphelia(t *testing.T, begins, commits *atomic.Int32, commitBodies chan<- map[string]any) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("decode: %v", err)
+		}
+		auth, _ := body["authorize"].(map[string]any)
+		if auth["max_commitment"] == "begin" {
+			begins.Add(1)
+			time.Sleep(100 * time.Millisecond)
+			w.Write([]byte(`{"status":"succeeded","booking_id":"bk_q","booking":{"purchase":{"quote":{"breakdown":{"subtotal":615,"total":615},"currency":"EUR","final":false,"lines":[{"line_total":615,"name":"SOFIA DRESS","quantity":1,"unit_price":615}],"total":"Pay now €615.00","total_amount":615}}}}`))
+			return
+		}
+		commits.Add(1)
+		commitBodies <- body
+		w.Write([]byte(`{"status":"succeeded","booking_id":"bk_o","confirmation_number":"PX-1","confirmation":{"order_number":"PX-1","total":"$64.00","total_amount":64,"currency":"USD"},"currency":"USD"}`))
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func storeCheckout(t *testing.T, base string) *opheliaCheckout {
+	t.Helper()
+	o, err := newOpheliaCheckout(opheliaConfig{
+		BaseURL: base, APIKey: "oph_test_x", Timing: "instant", QuoteTTL: time.Hour,
+		QuoteURL: "https://dvfbelgium.com/en/products/sofia-dress-1",
+		OrderURL: "https://opheliapractice.com/shop/practice-day-pack",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return o
+}
+
+// Each store quote is a real browser drive on the store: wearers choosing
+// the same size at once, or again later, must not start more of them.
+func TestStoreQuotesShareOneDrive(t *testing.T) {
+	var begins, commits atomic.Int32
+	o := storeCheckout(t, fakeOphelia(t, &begins, &commits, make(chan map[string]any, 1)).URL)
+	var wg sync.WaitGroup
+	outs := make([]Outcome, 5)
+	for i := range outs {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			outs[i] = o.Quote(context.Background(), "S", "k")
+		}()
+	}
+	wg.Wait()
+	o.Quote(context.Background(), "S", "k2")
+	if n := begins.Load(); n != 1 {
+		t.Fatalf("%d store drives for one size, want 1", n)
+	}
+	for _, out := range outs {
+		if out.Status != StatusQuoted || out.Quote.Total != 615 || out.Quote.StoreHost != "dvfbelgium.com" {
+			t.Fatalf("quote: %+v", out)
+		}
+	}
+}
+
+// In store mode the order goes to the practice shop with its own ceiling,
+// and is reported with the store's total, marked as practice.
+func TestStoreModeOrdersOnPracticeShop(t *testing.T) {
+	var begins, commits atomic.Int32
+	bodies := make(chan map[string]any, 1)
+	o := storeCheckout(t, fakeOphelia(t, &begins, &commits, bodies).URL)
+	q := o.Quote(context.Background(), "S", "k").Quote
+	out := o.Place(context.Background(), *q, "o1", "")
+	body := <-bodies
+	auth := body["authorize"].(map[string]any)
+	if body["url"] != "https://opheliapractice.com/shop/practice-day-pack" || auth["currency"] != "USD" {
+		t.Fatalf("order went to %v with %v", body["url"], auth)
+	}
+	if out.Status != StatusConfirmed || !out.Order.Practice || out.Order.Total != 615 || out.Order.Currency != "EUR" {
+		t.Fatalf("order: %+v", out.Order)
+	}
+}
+
+func TestOrdersNeverGoToARealStore(t *testing.T) {
+	_, err := newOpheliaCheckout(opheliaConfig{
+		APIKey: "oph_test_x", Timing: "fast",
+		QuoteURL: "https://dvfbelgium.com/en/products/sofia-dress-1",
+		OrderURL: "https://dvfbelgium.com/en/products/sofia-dress-1",
+	})
+	if err == nil {
+		t.Fatal("an order URL on a real store was accepted")
 	}
 }

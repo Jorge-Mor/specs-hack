@@ -32,6 +32,9 @@ export interface Quote {
   currency: string;
   total_text: string;
   final: boolean;
+  // Set when the total came from a real store's own checkout.
+  store_host?: string;
+  store_checked_at?: string;
 }
 
 export interface Order {
@@ -39,6 +42,8 @@ export interface Order {
   total: number;
   currency: string;
   total_text: string;
+  // Placed on Ophelia's practice shop: nothing bought, nothing charged.
+  practice?: boolean;
 }
 
 export interface Outcome {
@@ -54,6 +59,7 @@ export interface Product {
   id: string;
   name: string;
   maker: string;
+  store: string;
   description: string;
   price: number;
   shipping: number;

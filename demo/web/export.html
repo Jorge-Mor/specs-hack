@@ -15,7 +15,7 @@
   </head>
   <body>
     <h1>Lens textures</h1>
-    <p>Drawn by <code>js/art.js</code>, the same code the rehearsal uses. Import these into Lens Studio; regenerate after changing the art.</p>
+    <p>Drawn by <code>js/art.js</code>, the same code the rehearsal uses, around the dress cut-out in <code>textures/</code>. The dress textures themselves come from <code>demo/tools/dress_from_photos.py</code>. Import these into Lens Studio; regenerate after changing the art.</p>
     <main id="out"></main>
     <h2>Print</h2>
     <p>0.9 × 1.2 m at 5 px/mm (~127 dpi). Use the dark-void version for a physical print under an additive display.</p>
@@ -26,8 +26,7 @@
       { "imports": { "three": "./vendor/three/three.module.js" } }
     </script>
     <script type="module">
-      import { portraitTexture, dressFrontTexture, dressBackTexture, tagTexture, plaqueTexture } from "./js/art.js";
-      import { PEARL_VS } from "./js/dress.js";
+      import { portraitTexture, tagTexture, plaqueTexture } from "./js/art.js";
 
       function show(where, name, c) {
         const fig = document.createElement("figure");
@@ -39,15 +38,17 @@
         document.getElementById(where).append(fig);
       }
 
-      show("out", "portrait-linen", portraitTexture({ patch: "linen" }));
-      show("out", "portrait-void", portraitTexture({ patch: "void" }));
-      show("out", "dress-front", dressFrontTexture());
-      show("out", "dress-back", dressBackTexture(PEARL_VS));
+      const dressImage = new Image();
+      dressImage.src = "textures/dress-front.png";
+      await dressImage.decode();
+
+      show("out", "portrait-linen", portraitTexture({ dressImage, patch: "linen" }));
+      show("out", "portrait-void", portraitTexture({ dressImage, patch: "void" }));
       show("out", "label-tag", tagTexture());
       show("out", "plaque", plaqueTexture());
 
       for (const patch of ["void", "linen"]) {
-        document.getElementById(`print-${patch}`).onclick = () => show("print", `portrait-${patch}-print`, portraitTexture({ patch, scale: 5 }));
+        document.getElementById(`print-${patch}`).onclick = () => show("print", `portrait-${patch}-print`, portraitTexture({ dressImage, patch, scale: 5 }));
       }
     </script>
   </body>

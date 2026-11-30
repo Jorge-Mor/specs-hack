@@ -1,22 +1,13 @@
-// Dress geometry in dress-local units: the neckline centre is the origin,
-// y runs down to -1 at the hem, +z faces the viewer. The painting is the
-// orthographic front view of the 3D dress, so the flat brushstroke and the
-// garment share every vertex and only their depth differs.
+// Dress geometry in dress-local units: the top of the fabric is y = 0, the
+// hem y = -1, +z faces the viewer. The painting is the orthographic front
+// view of the 3D dress, so the flat brushstroke and the garment share every
+// vertex and only their depth differs. The silhouette comes from the real
+// product photos (demo/tools/dress_from_photos.py); the textures' alpha cuts
+// out the neckline, straps and any open back.
+import { W, PROFILE } from "./dress-profile.js";
 
-// Widest half-width (at the hem). Texture u maps x ∈ [-W, W] to [0, 1].
-export const W = 0.36;
-
-// v, half-width seen from the front, half-depth.
-const PROFILE = [
-  [0.0, 0.15, 0.09],
-  [0.06, 0.16, 0.1],
-  [0.16, 0.165, 0.115],
-  [0.3, 0.12, 0.085],
-  [0.4, 0.15, 0.11],
-  [0.55, 0.215, 0.17],
-  [0.75, 0.29, 0.24],
-  [1.0, 0.36, 0.3],
-];
+// Widest half-width. Texture u maps x ∈ [-W, W] to [0, 1].
+export { W };
 
 function profile(v, col) {
   const p = PROFILE;
@@ -46,11 +37,8 @@ function profile(v, col) {
 export const halfWidth = (v) => profile(v, 1);
 export const halfDepth = (v) => profile(v, 2);
 
-// Neckline: θ = 0 is the front centre, θ = ±π the back centre.
-export function neckline(theta) {
-  const c = Math.cos(theta);
-  return c > 0 ? 0.075 * c * c : 0.035 * c * c;
-}
+// Where the back's fabric starts at the centre (the label sits there).
+export { BACK_TOP } from "./dress-profile.js";
 
 export const smoothstep = (a, b, x) => {
   const t = Math.min(Math.max((x - a) / (b - a), 0), 1);
@@ -63,15 +51,13 @@ export const smoothstep = (a, b, x) => {
 //   pull:   {x, y} hem offset toward the pinch, dress-local units
 export const restPeel = () => ({ amount: 0, attach: 0.3, pull: { x: 0, y: 0 } });
 
-// Writes the vertex for (θ, t) into out[0..2]. t runs 0 at the neckline to 1
-// at the hem. morph 0 = flat brushstroke, 1 = garment.
-export function vertex(theta, t, morph, peel, out) {
-  const top = neckline(theta);
-  const v = top + t * (1 - top);
+// Writes the vertex for (θ, v) into out[0..2]; v runs 0 at the top of the
+// fabric to 1 at the hem. morph 0 = flat brushstroke, 1 = garment.
+export function vertex(theta, v, morph, peel, out) {
   const w = halfWidth(v);
   const s = Math.sin(theta);
   const c = Math.cos(theta);
-  const folds = 1 + 0.05 * smoothstep(0.42, 1.0, v) * Math.sin(theta * 9 + 0.6);
+  const folds = 1 + 0.03 * smoothstep(0.42, 1.0, v) * Math.sin(theta * 9 + 0.6);
   const xFlat = w * s;
   const zFlat = 0.004 * c;
   let x = xFlat + (w * s * folds - xFlat) * morph;
@@ -95,11 +81,15 @@ export function vertex(theta, t, morph, peel, out) {
 }
 
 // Texture coordinates. Front and back each get their own texture; the back
-// is mirrored so it reads correctly from behind.
+// is mirrored so it reads correctly from behind. UV_INSET keeps the side
+// seams a little inside the cut-out fabric, so no see-through slit opens
+// where the front meets the back.
+export const UV_INSET = 0.97;
+
 export function frontUV(theta, v) {
-  return [0.5 + (0.5 * halfWidth(v) * Math.sin(theta)) / W, 1 - v];
+  return [0.5 + (0.5 * UV_INSET * halfWidth(v) * Math.sin(theta)) / W, 1 - v];
 }
 
 export function backUV(theta, v) {
-  return [0.5 - (0.5 * halfWidth(v) * Math.sin(theta)) / W, 1 - v];
+  return [0.5 - (0.5 * UV_INSET * halfWidth(v) * Math.sin(theta)) / W, 1 - v];
 }

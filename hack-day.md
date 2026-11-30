@@ -15,7 +15,7 @@ Building starts **Thursday 10 December at 11:00**, when the glasses are checked 
 | ~~Install Lens Studio and git-lfs, build the scene~~ Done November 29 (`~/Projects/dress-lens`). Connect CLAD in Claude Code ([steps](lens/README.md#working-on-it-with-clad)) | `/mcp` lists `lens-studio` and the agent changes something visible in Preview |
 | Run three people through the browser rehearsal with one sentence: "Pull the dress out of the painting." | The rehearsal log shows how many saw the back **on their own** |
 | Decide between a virtual painting and a physical print | If you choose the print: render `portrait-void-print` from `/export.html` and print it at 90 × 120 cm, on a backing that stays flat |
-| Choose the real dress, or decide to stay with the fictional one | `demo/product.json` and the textures match a product whose front, back and sizes you can show |
+| ~~Choose the real dress~~ Done November 30: DVF Sofia, Signature Red, €615 at DVF Belgium (Brussels boutique). Check before Thursday that it's still listed and XS/S are in stock. If it sells out, rerun `demo/tools/dress_from_photos.py` on another product. | `demo/product.json` matches the live product page |
 | Pick the HTTPS route for the backend (tunnel, host or Snap Cloud) | A phone on mobile data can open `https://…/api/product` |
 | Get an `oph_test_` key for the team's project | Practice orders work with it. Test keys share three free confirmed bookings across *real* sites, and the practice shop doesn't count toward them. |
 
@@ -68,9 +68,9 @@ With fewer people, merge Checkout into Lens lead and Capture into Art.
 ## Stage video
 
 1. Outside shot: someone stands in front of the portrait, and the plaque reads *Ceci n'est pas une robe.*
-2. First person: pinch the hem. The brushstroke curls off the canvas, tears free and inflates into a dress.
-3. They turn it, and the pearls glint. Card: *The painting only ever showed the front.*
-4. Turn the label, pick a size, see the total, confirm: *Ordered.*
+2. First person: pinch the hem. The painted gown curls off the canvas, tears free and becomes the real DVF dress.
+3. They turn it, and the ruffles wind around the back. Card: *The painting only ever showed the front.*
+4. Turn the label, pick a size, and see the total from DVF Belgium's own checkout. Confirm: *Ordered.* Say on the card that the demo order is a practice one.
 5. Close on the empty patch in the painting.
 
 ## At the judges' table

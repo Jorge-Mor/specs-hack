@@ -16,7 +16,7 @@
 ## Open questions
 
 - What project code, original models or existing services may teams bring? The organizers explain the rules at the 09:30 opening on Thursday. Record their exact answer and who gave it here.
-- Which dress can we show accurately from both sides, and which product and size identifiers go with it? The rehearsal uses a fictional one, *The Marguerite Dress*, in `demo/product.json`.
+- Which dress can we show accurately from both sides, and which product and size identifiers go with it? **Answered November 30:** DVF Sofia Dress, Signature Red, €615 at [DVF Belgium](https://dvfbelgium.com/en/products/sofia-dress-1) (Shopify; XS and S in stock, M, L and XL sold out), built from DVF's front and back product photos.
 - What physical backing makes the empty patch believable when the dress leaves the painting? **Lead from the optics simulation:** print the portrait with a dark void where the dress is. An additive display can't darken a print, so the virtual dress over a bright print washes out to pink. Over the void it stays vivid, and once it's gone the void reads as a hole. Check this on the glasses.
 - Does the venue Wi-Fi isolate clients, and which HTTPS route will the Lens use to reach the backend?
 
@@ -33,6 +33,20 @@ Copy this entry when you try something. Add the newest session first.
 - Observed behavior and evidence (clip, screenshot, or commit)
 - Next change
 ```
+
+### 2026-11-30 · A real dress: DVF Sofia, with the store's own total
+
+- Environment: browser rehearsal plus Lens Studio 5.25.0 Preview. Store mode on the backend, using the key in `~/.config/ophelia/jorge_beta_key`.
+- Shortlisted five dresses that are in stock and ship to Belgium. Picked the **DVF Sofia** (€615, DVF Belgium, Brussels boutique): its front and back studio photos are the cleanest of the five, and red holds up on an additive display.
+- `demo/tools/dress_from_photos.py`:
+  - rembg's clothing model (`u2net_cloth_seg`) cuts the dress out of the on-model photos;
+  - a hue and saturation filter removes skin, straps and shoes the model let through;
+  - rows are straightened and arm notches filled;
+  - front and back are aligned at the hem.
+- An Ophelia v3 `begin` on dvfbelgium.com reached the payment page in 48 s and read "Pay now €615.00" with `final: false`. Shipping isn't shown until an email is entered, and we don't type one. The answer doesn't say whether size S was actually selected, so check that on a real order before trusting the size.
+- dvfbelgium.com sits behind a "Verifying your connection" bot check that curl doesn't pass. A browser does, and so do Ophelia's drives.
+- Lens: unlit `AlphaTest` materials, five size chips (the chips were too small to pinch at 80% panel scale), the label opening where the wearer looks, and an ivory sewn-in label (a dark one vanished on the simulated additive display).
+- Next: confirm on the glasses that the gown fits the field of view at 1.5 m, and that the ruffles read when it's turned.
 
 ### 2026-11-29 · The dress Lens in SPECS 27 Preview
 

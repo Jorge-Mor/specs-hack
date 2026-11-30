@@ -272,14 +272,14 @@ export class LabelPanel {
     weave(ctx, CW, CH);
     ctx.textBaseline = "alphabetic";
 
-    // Header: the label's woven brand.
+    // Header: the maker's name, woven, and where the dress is sold.
     ctx.textAlign = "center";
     ctx.fillStyle = GOLD;
-    ctx.font = `600 34px ${SERIF}`;
-    ctx.fillText("ATELIER RUE BARA", CW / 2, 84);
+    ctx.font = `600 30px ${SERIF}`;
+    ctx.fillText((this.product?.maker ?? "").toUpperCase(), CW / 2, 84);
     ctx.font = `16px ${SANS}`;
     ctx.fillStyle = CREAM;
-    ctx.fillText("B R U X E L L E S", CW / 2, 112);
+    ctx.fillText((this.product?.store ?? "").toUpperCase(), CW / 2, 112);
     this.button("close", CW - 78, 30, 48, 48, "×");
 
     if (!this.product) {
@@ -429,18 +429,18 @@ export class LabelPanel {
     ctx.fillText("Total", 60, y + 12);
     ctx.textAlign = "right";
     ctx.fillText(money(q.total, q.currency), CW - 60, y + 12);
-    if (!q.final) {
-      ctx.textAlign = "left";
-      ctx.fillStyle = WARN;
-      ctx.font = `17px ${SANS}`;
-      ctx.fillText("The store says this total may still change.", 60, y + 44);
+    const notes = [];
+    if (q.store_host) {
+      const mins = Math.max(0, Math.round((Date.now() - Date.parse(q.store_checked_at)) / 60000));
+      notes.push(`Total from ${q.store_host}'s own checkout, ${mins < 1 ? "just now" : `${mins} min ago`}.`);
     }
-    if (this.checkout?.mode === "practice") {
-      ctx.textAlign = "center";
-      ctx.fillStyle = MUTED;
-      ctx.font = `16px ${SANS}`;
-      wrap(ctx, "Practice store: its stand-in item is quoted, and nothing is charged.", CW / 2, 600, 480, 22);
-    }
+    if (!q.final) notes.push("The store says it may still change.");
+    if (this.checkout?.mode === "practice") notes.push("Practice store: its stand-in item is quoted, and nothing is charged.");
+    if (this.checkout?.mode === "store") notes.push("Confirm places a practice order: nothing is charged.");
+    ctx.textAlign = "center";
+    ctx.fillStyle = MUTED;
+    ctx.font = `16px ${SANS}`;
+    wrap(ctx, notes.join(" "), CW / 2, Math.max(y + 56, 560), 480, 22);
     this.button("change", 60, 650, 200, 84, "Change size");
     this.button("confirm", 280, 650, 260, 84, `Confirm ${money(q.total, q.currency)}`, { primary: true });
   }
@@ -478,9 +478,13 @@ export class LabelPanel {
     switch (r.status) {
       case "confirmed": {
         icon(OK, "✓");
-        title("Ordered", OK);
+        title(r.order.practice ? "Ordered (practice)" : "Ordered", OK);
         const o = r.order;
-        body(`Order ${o.number} · ${o.total_text || money(o.total, o.currency)}. The confirmation goes to your email.`);
+        body(
+          o.practice
+            ? `Practice order ${o.number} · ${o.total_text || money(o.total, o.currency)}. Nothing was charged.`
+            : `Order ${o.number} · ${o.total_text || money(o.total, o.currency)}. The confirmation goes to your email.`,
+        );
         this.button("done", 190, 650, 220, 84, "Done", { primary: true });
         break;
       }
