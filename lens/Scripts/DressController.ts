@@ -78,8 +78,8 @@ export class DressController extends BaseScriptComponent {
       this.tagInteractable.onTriggerEnd.add(() => {
         if (this.mode === "held" && this.discovered) this.label.open(this.dress.dressId, this.dress.getSceneObject(), this.camera);
       });
-      this.resetButton.onTriggerEnd.add(() => this.reset());
-      this.reset();
+      this.resetButton.onTriggerEnd.add(() => this.reset(true));
+      this.reset(false);
     });
     this.createEvent("UpdateEvent").bind(() => this.onUpdate(getDeltaTime()));
   }
@@ -87,7 +87,9 @@ export class DressController extends BaseScriptComponent {
   // The one dress off its canvas; pulling another sends it back.
   private static current: DressController | null = null;
 
-  reset() {
+  // The plaque resets for the next judge (label and all); pulling another
+  // dress only sends this one home and closes its label.
+  reset(forNextWearer: boolean) {
     if (DressController.current === this) DressController.current = null;
     this.mode = "painting";
     this.discovered = false;
@@ -102,7 +104,8 @@ export class DressController extends BaseScriptComponent {
     this.tagInteractable.getSceneObject().enabled = false;
     this.copyPose(this.paintingAnchor, this.paintingAnchor, 0);
     this.dress.setShape(0, restPeel());
-    this.label.closeFor(this.dress.dressId);
+    if (forNextWearer) this.label.reset();
+    else this.label.closeFor(this.dress.dressId);
   }
 
   private pinchPoint(e: InteractorEvent): vec3 {
@@ -113,7 +116,7 @@ export class DressController extends BaseScriptComponent {
   private onHemStart(e: InteractorEvent) {
     if (this.mode !== "painting") return;
     const other = DressController.current;
-    if (other && other !== this) other.reset();
+    if (other && other !== this) other.reset(false);
     DressController.current = this;
     this.mode = "peeling";
     this.grabStart = this.pinchPoint(e);
