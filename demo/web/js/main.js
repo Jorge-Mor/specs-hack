@@ -69,7 +69,12 @@ const log = (type, data, opts) => rehearsal.log(type, data, opts);
 const panel = new LabelPanel({ getScenario: () => scenarioEl.value, onEvent: (t, d) => log(t, d), onTryOn: (dress) => openMirror(dress), sound });
 setLayer(panel.group, VIRTUAL);
 scene.add(panel.group);
-const mirror = new Mirror({ onEvent: (t, d) => log(t, d), sound });
+const mirror = new Mirror({
+  onEvent: (t, d) => log(t, d),
+  // Back to the label of the dress still in your hands, to pick a size.
+  onClosed: (dress) => S.active?.mode === "held" && S.active.dress.id === dress.id && openLabel(S.active),
+  sound,
+});
 setLayer(mirror.group, VIRTUAL);
 scene.add(mirror.group);
 
@@ -493,16 +498,17 @@ function openLabel(ex) {
   panel.open(ex.dress, from, { pos, quat: look.quaternion.clone() });
 }
 
-// The cheval mirror stands to the left of the label, further off and
-// centred at eye level, so the whole glass and its buttons are in view.
+// The mirror takes the label's place: centred where the wearer looks, far
+// enough off that the whole glass and its buttons are in view, as on the
+// glasses. Closing it brings the label back.
 function openMirror(dress) {
   const ex = exhibits.find((e) => e.dress.id === dress.id);
+  panel.close();
   const fwd = camera.getWorldDirection(new THREE.Vector3());
   fwd.y = 0;
   fwd.normalize();
-  const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
-  const pos = camera.position.clone().addScaledVector(fwd, 1.75).addScaledVector(right, -0.55);
-  pos.y = camera.position.y;
+  const pos = camera.position.clone().addScaledVector(fwd, 1.5);
+  pos.y = camera.position.y - 0.05;
   const look = new THREE.Object3D();
   look.position.copy(pos);
   look.lookAt(camera.position.x, pos.y, camera.position.z);

@@ -57,9 +57,11 @@ function landmarker() {
 const lerp = (a, b, t) => a + (b - a) * t;
 
 export class Mirror {
-  // onEvent(type, data): rehearsal log.
-  constructor({ onEvent, sound }) {
+  // onEvent(type, data): rehearsal log. onClosed(dress): the wearer closed
+  // the mirror (not a reset).
+  constructor({ onEvent, onClosed, sound }) {
     this.onEvent = onEvent;
+    this.onClosed = onClosed;
     this.sound = sound;
     this.tryonEnabled = false;
 
@@ -175,6 +177,7 @@ export class Mirror {
     if (id === "close") {
       this.onEvent("mirror_closed", { dress: this.dress.id });
       this.close();
+      this.onClosed(this.dress);
     } else if (id === "again") {
       this.result = null;
       this.error = null;
