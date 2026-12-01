@@ -1,25 +1,21 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "../vendor/three/addons/RoomEnvironment.js";
-import { PAINTING, DRESS_IN_PAINTING, portraitTexture, plaqueTexture } from "./art.js";
-import { Dress, loadDressTextures } from "./dress.js";
+import { PAINTING, dressInPainting, portraitTexture, plaqueTexture } from "./art.js";
+import { Dress, loadDressAssets } from "./dress.js";
 import { LabelPanel, PANEL_SIZE } from "./label.js";
 import { Rehearsal } from "./rehearsal.js";
 import { restPeel, smoothstep } from "./shape.js";
+import { buildHall, SLOTS, START, WALK_BOUNDS } from "./gallery.js";
+import { Walker } from "./walk.js";
 import * as api from "./api.js";
 import * as sound from "./sound.js";
 
-// ── Layout (metres; the wearer stands at the origin, eyes at 1.6 m) ─────────
-const EYE = new THREE.Vector3(0, 1.6, 0);
-const PAINT_CENTER = new THREE.Vector3(0, 1.5, -1.8);
-const PAINT_POSE = {
-  pos: new THREE.Vector3(PAINT_CENTER.x + DRESS_IN_PAINTING.x, PAINT_CENTER.y + DRESS_IN_PAINTING.y, PAINT_CENTER.z + 0.006),
-  scale: DRESS_IN_PAINTING.scale,
-};
-// Where the garment hangs once pulled out: beside the painting, so the empty
-// patch stays in view. A floor-length gown at life size overflows a narrow
-// field of view, so it comes out ~1 m tall, ~1.5 m away.
-const HELD_POSE = { pos: new THREE.Vector3(-0.5, 1.92, -1.5), scale: 1.0 };
+// Pulled out, a dress comes off the canvas a third bigger than it was
+// painted: a floor-length gown ~1 m tall, beside its portrait.
+const HELD_GROWTH = 4 / 3;
+const HELD_CENTRE_Y = 1.4; // metres: the held dress's middle, about chest height
 const PEEL_DISTANCE = 0.2; // metres of pull before the brushstroke tears free
+const REACH = 5; // metres: farther paintings can't be pinched
 const HINT_AFTER = 25; // seconds
 
 // Layers: 0 = the real room, 1 = light the Lens adds.
@@ -36,92 +32,31 @@ renderer.toneMapping = THREE.NeutralToneMapping;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 const scene = new THREE.Scene();
-const ROOM_COLOR = new THREE.Color(0x1d1a17);
+const ROOM_COLOR = new THREE.Color(0x120f0d);
 scene.background = ROOM_COLOR;
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.55;
+scene.environmentIntensity = 0.5;
 
-const camera = new THREE.PerspectiveCamera(50, 1, 0.05, 50);
-camera.position.copy(EYE);
-camera.lookAt(0, 1.45, -1.8);
+const camera = new THREE.PerspectiveCamera(55, 1, 0.05, 60);
 camera.layers.enableAll();
+const walker = new Walker(camera, { start: START, bounds: WALK_BOUNDS });
 
 function setLayer(obj, layer) {
   obj.traverse((o) => o.layers.set(layer));
 }
 
-const lights = [
-  new THREE.HemisphereLight(0xfff4e6, 0x3a3040, 0.9),
-  (() => {
-    const d = new THREE.DirectionalLight(0xfff0dc, 2.0);
-    d.position.set(-1.5, 3.2, 1.2);
-    return d;
-  })(),
-  (() => {
-    const s = new THREE.SpotLight(0xffe2b8, 6, 6, 0.42, 0.6, 1.5);
-    s.position.set(0, 3.1, -0.6);
-    s.target.position.copy(PAINT_CENTER);
-    return s;
-  })(),
-];
-for (const l of lights) {
+function addLight(l) {
   l.layers.enableAll();
   scene.add(l);
   if (l.target) scene.add(l.target);
 }
+addLight(new THREE.HemisphereLight(0xfff4e6, 0x2a2228, 0.9));
 
-// The room: a gallery wall and floor.
-const room = new THREE.Group();
-const wall = new THREE.Mesh(new THREE.PlaneGeometry(10, 5), new THREE.MeshStandardMaterial({ color: 0x4a443d, roughness: 0.95 }));
-wall.position.set(0, 2.5, PAINT_CENTER.z - 0.04);
-const floor = new THREE.Mesh(new THREE.PlaneGeometry(10, 10), new THREE.MeshStandardMaterial({ color: 0x2b2420, roughness: 0.9 }));
-floor.rotation.x = -Math.PI / 2;
-room.add(wall, floor);
-setLayer(room, REAL);
-scene.add(room);
-
-// The portrait, its frame and plaque.
-const painting = new THREE.Group();
-let patchStyle = "linen";
-const textures = await loadDressTextures();
-const paintingTex = new THREE.CanvasTexture(portraitTexture({ dressImage: textures.front.image, patch: patchStyle }));
-paintingTex.colorSpace = THREE.SRGBColorSpace;
-paintingTex.anisotropy = 8;
-const canvasMesh = new THREE.Mesh(
-  new THREE.PlaneGeometry(PAINTING.width, PAINTING.height),
-  new THREE.MeshBasicMaterial({ map: paintingTex }),
-);
-canvasMesh.position.copy(PAINT_CENTER);
-painting.add(canvasMesh);
-{
-  const frameMat = new THREE.MeshStandardMaterial({ color: 0x8f6f3e, metalness: 0.6, roughness: 0.4 });
-  const t = 0.07;
-  const d = 0.05;
-  const { width: pw, height: ph } = PAINTING;
-  for (const [w, h, x, y] of [
-    [pw + 2 * t, t, 0, ph / 2 + t / 2],
-    [pw + 2 * t, t, 0, -ph / 2 - t / 2],
-    [t, ph, -pw / 2 - t / 2, 0],
-    [t, ph, pw / 2 + t / 2, 0],
-  ]) {
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), frameMat);
-    bar.position.set(PAINT_CENTER.x + x, PAINT_CENTER.y + y, PAINT_CENTER.z + d / 2 - 0.01);
-    painting.add(bar);
-  }
-  const plaqueTex = new THREE.CanvasTexture(plaqueTexture());
-  plaqueTex.colorSpace = THREE.SRGBColorSpace;
-  const plaque = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.07), new THREE.MeshStandardMaterial({ map: plaqueTex, metalness: 0.5, roughness: 0.4 }));
-  plaque.position.set(PAINT_CENTER.x, PAINT_CENTER.y - PAINTING.height / 2 - 0.16, PAINT_CENTER.z + 0.005);
-  painting.add(plaque);
-}
-scene.add(painting);
-
-const dress = new Dress(textures);
-dress.group.position.copy(PAINT_POSE.pos);
-dress.group.scale.setScalar(PAINT_POSE.scale);
-setLayer(dress.group, VIRTUAL);
-scene.add(dress.group);
+const hall = buildHall();
+setLayer(hall, REAL);
+hall.traverse((o) => o.isLight && o.layers.enableAll());
+scene.add(hall);
 
 // ── HUD ─────────────────────────────────────────────────────────────────────
 const $ = (id) => document.getElementById(id);
@@ -139,26 +74,119 @@ function setStatus(text, error = false) {
   statusEl.classList.toggle("error", error);
 }
 
-async function loadProduct() {
-  try {
-    const data = await api.fetchProduct();
-    panel.setProduct(data);
-    const c = data.checkout;
-    scenarioEl.replaceChildren();
-    for (const s of [...c.scenarios, { id: "offline", label: "Network down (client side)" }]) {
-      const o = document.createElement("option");
-      o.value = s.id === "success" ? "" : s.id;
-      o.textContent = s.label;
-      scenarioEl.append(o);
-    }
-    $("checkout-mode").textContent = `Checkout: ${c.label}`;
-    setStatus(`Checkout · ${c.label}`);
-  } catch (err) {
-    panel.setProduct(null, err);
-    setStatus("Demo server not reachable: start it with `go run .` in demo/", true);
-  }
+let catalog;
+try {
+  catalog = await api.fetchCatalog();
+} catch (err) {
+  panel.setCatalog(null, err);
+  setStatus("Demo server not reachable: start it with `go run .` in demo/, then reload.", true);
+  throw err;
 }
-loadProduct();
+panel.setCatalog(catalog);
+{
+  const c = catalog.checkout;
+  for (const s of [...c.scenarios, { id: "offline", label: "Network down (client side)" }]) {
+    const o = document.createElement("option");
+    o.value = s.id === "success" ? "" : s.id;
+    o.textContent = s.label;
+    scenarioEl.append(o);
+  }
+  $("checkout-mode").textContent = `Checkout: ${c.label}`;
+  setStatus(`${catalog.dresses.length} dresses · Checkout · ${c.label}`);
+}
+
+// ── Exhibits: one portrait and its dress per catalog entry ──────────────────
+let patchStyle = "linen";
+const frameMat = new THREE.MeshStandardMaterial({ color: 0x8f6f3e, metalness: 0.6, roughness: 0.4 });
+
+function buildExhibit(dress, assets, slot) {
+  const ex = { dress, assets, slot: new THREE.Object3D() };
+  ex.slot.position.set(...slot.pos);
+  ex.slot.rotation.y = slot.yaw;
+  ex.slot.updateMatrixWorld(true);
+
+  // The painting, frame and plaque, in the slot's frame: centre at the
+  // origin, facing +z.
+  const painting = new THREE.Group();
+  ex.paintingTex = new THREE.CanvasTexture(portraitTexture({ assets, patch: patchStyle }));
+  ex.paintingTex.colorSpace = THREE.SRGBColorSpace;
+  ex.paintingTex.anisotropy = 8;
+  painting.add(new THREE.Mesh(new THREE.PlaneGeometry(PAINTING.width, PAINTING.height), new THREE.MeshBasicMaterial({ map: ex.paintingTex })));
+  const t = 0.07;
+  const d = 0.05;
+  const { width: pw, height: ph } = PAINTING;
+  for (const [w, h, x, y] of [
+    [pw + 2 * t, t, 0, ph / 2 + t / 2],
+    [pw + 2 * t, t, 0, -ph / 2 - t / 2],
+    [t, ph, -pw / 2 - t / 2, 0],
+    [t, ph, pw / 2 + t / 2, 0],
+  ]) {
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), frameMat);
+    bar.position.set(x, y, d / 2 - 0.01);
+    painting.add(bar);
+  }
+  const plaqueTex = new THREE.CanvasTexture(plaqueTexture(dress));
+  plaqueTex.colorSpace = THREE.SRGBColorSpace;
+  const plaque = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.07), new THREE.MeshStandardMaterial({ map: plaqueTex, metalness: 0.5, roughness: 0.4 }));
+  plaque.position.set(0, -PAINTING.height / 2 - 0.16, 0.005);
+  painting.add(plaque);
+  ex.slot.add(painting);
+  ex.painting = painting;
+  scene.add(ex.slot);
+
+  // A picture light from above, in front of the painting.
+  const spot = new THREE.SpotLight(0xffe2b8, 9, 5, 0.5, 0.6, 1.5);
+  spot.position.copy(ex.slot.localToWorld(new THREE.Vector3(0, 1.7, 1.1)));
+  spot.target.position.copy(ex.slot.localToWorld(new THREE.Vector3(0, -0.1, 0)));
+  addLight(spot);
+
+  // The dress, lying in the painting as a brushstroke.
+  const L = dressInPainting(assets.shape);
+  ex.paintPose = {
+    pos: ex.slot.localToWorld(new THREE.Vector3(L.x, L.y, 0.006)),
+    yaw: slot.yaw,
+    scale: L.scale,
+  };
+  ex.normal = new THREE.Vector3(Math.sin(slot.yaw), 0, Math.cos(slot.yaw));
+  ex.right = new THREE.Vector3(Math.cos(slot.yaw), 0, -Math.sin(slot.yaw));
+  ex.paintPlane = new THREE.Plane().setFromNormalAndCoplanarPoint(ex.normal, ex.paintPose.pos);
+  ex.dressMesh = new Dress(assets);
+  ex.dressMesh.hemHit.userData.exhibit = ex;
+  setLayer(ex.dressMesh.group, VIRTUAL);
+  scene.add(ex.dressMesh.group);
+  restExhibit(ex);
+  return ex;
+}
+
+// Back in its painting, flat.
+function restExhibit(ex) {
+  Object.assign(ex, {
+    mode: "painting", // painting → peeling → detaching → held → returning → painting
+    hemHover: 0,
+    peelStart: null,
+    peelVel: 0,
+    animT: 0,
+    from: null,
+    held: null,
+    heldSince: 0,
+    yaw: 0,
+    pitch: 0,
+    yawVel: 0,
+    rotated: false,
+    discovered: false,
+    hintShown: false,
+  });
+  const d = ex.dressMesh;
+  d.morph = 0;
+  d.peel = restPeel();
+  d.group.position.copy(ex.paintPose.pos);
+  d.group.scale.setScalar(ex.paintPose.scale);
+  d.group.rotation.set(0, ex.paintPose.yaw, 0);
+}
+
+const assets = await Promise.all(catalog.dresses.slice(0, SLOTS.length).map((d) => loadDressAssets(d.id)));
+const exhibits = catalog.dresses.slice(0, SLOTS.length).map((d, i) => buildExhibit(d, assets[i], SLOTS[i]));
+if (catalog.dresses.length > SLOTS.length) console.warn(`The hall has ${SLOTS.length} walls; ${catalog.dresses.length - SLOTS.length} dresses are not hung.`);
 
 function togglePanel(btn, el) {
   el.hidden = !el.hidden;
@@ -189,48 +217,39 @@ compositeScene.add(
 );
 
 function setPaintingMode(mode) {
-  setLayer(painting, mode === "print" ? REAL : VIRTUAL);
+  for (const ex of exhibits) setLayer(ex.painting, mode === "print" ? REAL : VIRTUAL);
 }
 setPaintingMode("virtual");
 
 function setPatch(style) {
   patchStyle = style;
-  paintingTex.image = portraitTexture({ dressImage: textures.front.image, patch: style });
-  paintingTex.needsUpdate = true;
+  for (const ex of exhibits) {
+    ex.paintingTex.image = portraitTexture({ assets: ex.assets, patch: style });
+    ex.paintingTex.needsUpdate = true;
+  }
 }
 
 $("opt-optics").onchange = (e) => (optics = e.target.checked);
 for (const r of document.querySelectorAll('input[name="painting"]')) r.onchange = (e) => setPaintingMode(e.target.value);
 for (const r of document.querySelectorAll('input[name="patch"]')) r.onchange = (e) => setPatch(e.target.value);
 
-// ── Interaction state ───────────────────────────────────────────────────────
-// painting → peeling → detaching → held. Reset returns to painting.
+// ── Interaction ─────────────────────────────────────────────────────────────
+// One dress at a time is off its canvas (S.active). Pulling another sends
+// the first back into its painting.
 const S = {
-  mode: "painting",
-  hemHover: 0,
+  active: null,
   hovering: null,
-  peelStart: null,
-  peelVel: 0,
-  detachT: 0,
-  detachFrom: null,
-  heldSince: 0,
-  yaw: 0,
-  pitch: 0,
-  yawVel: 0,
-  dragging: false,
+  dragging: false, // turning the held dress
+  looking: false, // dragging empty space: looking around
   lastX: 0,
   lastY: 0,
   lastMoveT: 0,
-  rotated: false,
-  discovered: false,
-  hintShown: false,
   pressed: null, // {kind: "tag" | "panel", id}
 };
 
 const raycaster = new THREE.Raycaster();
 raycaster.layers.enableAll();
 const ndc = new THREE.Vector2();
-const paintPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -PAINT_POSE.pos.z);
 const tmpV = new THREE.Vector3();
 
 function setRay(e) {
@@ -240,14 +259,14 @@ function setRay(e) {
 }
 
 function firstHit(objects) {
-  const hits = raycaster.intersectObjects(objects, false);
-  return hits[0] ?? null;
+  return objects.length ? (raycaster.intersectObjects(objects, false)[0] ?? null) : null;
 }
 
-// How much the garment's back faces the wearer: 1 = full back, -1 = front.
-function backFacing() {
-  const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(dress.group.quaternion);
-  const toCam = tmpV.copy(camera.position).sub(dress.group.position);
+// How much a dress's back faces the wearer: 1 = full back, -1 = front.
+function backFacing(ex) {
+  const g = ex.dressMesh.group;
+  const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(g.quaternion);
+  const toCam = tmpV.copy(camera.position).sub(g.position);
   toCam.y = 0;
   toCam.normalize();
   fwd.y = 0;
@@ -255,45 +274,65 @@ function backFacing() {
   return -fwd.dot(toCam);
 }
 
+// A painting can be pinched from in front of it, within reach.
+function reachable(ex) {
+  const toCam = tmpV.copy(camera.position).sub(ex.paintPose.pos);
+  return toCam.dot(ex.normal) > 0.3 && toCam.length() < REACH;
+}
+
 // What the pinch ray points at, in priority order.
 function pick() {
-  if (S.mode === "painting") {
-    return firstHit([dress.hemHit]) ? { kind: "hem" } : null;
-  }
-  if (S.mode !== "held") return null;
   if (panel.isOpen) {
     const h = firstHit([panel.front, panel.back]);
     if (h) return h.object === panel.front ? { kind: "panel", id: panel.hit(h.uv) } : { kind: "panel", id: null };
   }
-  if (dress.tag.visible && backFacing() > 0.25 && firstHit([dress.tagHit, dress.front, dress.back])?.object === dress.tagHit) {
-    return { kind: "tag" };
+  const ex = S.active;
+  if (ex?.mode === "held") {
+    const d = ex.dressMesh;
+    if (d.tag.visible && backFacing(ex) > 0.25 && firstHit([d.tagHit, d.front, d.back])?.object === d.tagHit) return { kind: "tag", ex };
+    if (firstHit([d.grabHit])) return { kind: "dress", ex };
   }
-  if (firstHit([dress.grabHit])) return { kind: "dress" };
+  const hem = firstHit(exhibits.filter((e) => e.mode === "painting" && reachable(e)).map((e) => e.dressMesh.hemHit));
+  if (hem) return { kind: "hem", ex: hem.object.userData.exhibit };
   return null;
 }
 
 function updateCursor(target) {
-  const c = !target ? "default" : target.kind === "hem" || target.kind === "dress" ? (S.dragging || S.mode === "peeling" ? "grabbing" : "grab") : target.id === null && target.kind === "panel" ? "default" : "pointer";
-  canvas.style.cursor = c;
+  canvas.style.cursor = S.looking
+    ? "move"
+    : !target
+      ? "default"
+      : target.kind === "hem" || target.kind === "dress"
+        ? S.dragging || S.active?.mode === "peeling" ? "grabbing" : "grab"
+        : target.kind === "panel" && target.id === null
+          ? "default"
+          : "pointer";
 }
 
 canvas.addEventListener("pointerdown", (e) => {
   sound.unlock();
   setRay(e);
   const target = pick();
-  if (!target) return;
   canvas.setPointerCapture(e.pointerId);
+  S.lastX = e.clientX;
+  S.lastY = e.clientY;
+  if (!target) {
+    S.looking = true;
+    updateCursor(null);
+    return;
+  }
   if (target.kind === "hem") {
-    S.mode = "peeling";
-    S.peelStart = raycaster.ray.intersectPlane(paintPlane, new THREE.Vector3());
-    S.peelVel = 0;
-    log("hem_grab", {}, { once: true });
+    const ex = target.ex;
+    if (S.active && S.active !== ex) sendBack(S.active);
+    S.active = ex;
+    ex.mode = "peeling";
+    ex.peelStart = raycaster.ray.intersectPlane(ex.paintPlane, new THREE.Vector3());
+    ex.peelVel = 0;
+    log("hem_grab", { dress: ex.dress.id }, { once: true });
   } else if (target.kind === "dress") {
     S.dragging = true;
-    S.lastX = e.clientX;
-    S.lastY = e.clientY;
     S.lastMoveT = performance.now();
-    S.yawVel = 0;
+    target.ex.yawVel = 0;
   } else if (target.kind === "tag") {
     S.pressed = { kind: "tag" };
   } else if (target.kind === "panel" && target.id) {
@@ -304,103 +343,149 @@ canvas.addEventListener("pointerdown", (e) => {
 
 canvas.addEventListener("pointermove", (e) => {
   setRay(e);
-  if (S.mode === "peeling") {
-    const p = raycaster.ray.intersectPlane(paintPlane, tmpV);
-    if (!p || !S.peelStart) return;
-    const drag = p.clone().sub(S.peelStart);
+  const ex = S.active;
+  if (ex?.mode === "peeling") {
+    const p = raycaster.ray.intersectPlane(ex.paintPlane, tmpV);
+    if (!p || !ex.peelStart) return;
+    const drag = p.clone().sub(ex.peelStart);
     const amount = drag.length() / PEEL_DISTANCE;
-    dress.peel.amount = Math.min(amount, 1);
-    dress.peel.pull.x = (drag.x / PAINT_POSE.scale) * 0.6;
-    dress.peel.pull.y = (drag.y / PAINT_POSE.scale) * 0.6;
-    if (amount >= 1) detach();
+    const d = ex.dressMesh;
+    d.peel.amount = Math.min(amount, 1);
+    // The pull in the painting's own frame (dress-local units).
+    d.peel.pull.x = (drag.dot(ex.right) / ex.paintPose.scale) * 0.6;
+    d.peel.pull.y = (drag.y / ex.paintPose.scale) * 0.6;
+    if (amount >= 1) detach(ex);
     return;
   }
-  if (S.dragging) {
+  if (S.looking) {
+    walker.look(e.clientX - S.lastX, e.clientY - S.lastY);
+    S.lastX = e.clientX;
+    S.lastY = e.clientY;
+    return;
+  }
+  if (S.dragging && ex) {
     const now = performance.now();
     const dx = e.clientX - S.lastX;
     const dy = e.clientY - S.lastY;
     const dt = Math.max((now - S.lastMoveT) / 1000, 1 / 240);
-    S.yaw += dx * 0.011;
-    S.pitch = THREE.MathUtils.clamp(S.pitch + dy * 0.004, -0.35, 0.35);
-    S.yawVel = (dx * 0.011) / dt;
+    ex.yaw += dx * 0.011;
+    ex.pitch = THREE.MathUtils.clamp(ex.pitch + dy * 0.004, -0.35, 0.35);
+    ex.yawVel = (dx * 0.011) / dt;
     S.lastX = e.clientX;
     S.lastY = e.clientY;
     S.lastMoveT = now;
-    if (!S.rotated && Math.abs(dx) > 2) {
-      S.rotated = true;
-      log("first_rotate", {}, { once: true });
+    if (!ex.rotated && Math.abs(dx) > 2) {
+      ex.rotated = true;
+      log("first_rotate", { dress: ex.dress.id }, { once: true });
     }
     return;
   }
   const target = pick();
   S.hovering = target;
-  if (target?.kind === "hem") log("hem_hover", {}, { once: true });
+  if (target?.kind === "hem") log("hem_hover", { dress: target.ex.dress.id }, { once: true });
   panel.hover(target?.kind === "panel" ? target.id : null);
   updateCursor(target);
 });
 
 canvas.addEventListener("pointerup", (e) => {
   setRay(e);
-  if (S.mode === "peeling") {
+  const ex = S.active;
+  if (ex?.mode === "peeling") {
     // Released before it tore free: the paint settles back into the canvas.
-    S.mode = "painting";
-    log("peel_cancel", { amount: Number(dress.peel.amount.toFixed(2)) });
+    ex.mode = "painting";
+    S.active = null;
+    log("peel_cancel", { dress: ex.dress.id, amount: Number(ex.dressMesh.peel.amount.toFixed(2)) });
   }
+  S.looking = false;
   if (S.dragging) {
     S.dragging = false;
-    if (performance.now() - S.lastMoveT > 80) S.yawVel = 0;
+    if (ex && performance.now() - S.lastMoveT > 80) ex.yawVel = 0;
   }
   // A pinch commits only when released over what it started on.
   const pressed = S.pressed;
   S.pressed = null;
   if (pressed) {
     const target = pick();
-    if (pressed.kind === "tag" && target?.kind === "tag") openLabel();
+    if (pressed.kind === "tag" && target?.kind === "tag") openLabel(target.ex);
     if (pressed.kind === "panel" && target?.kind === "panel" && target.id === pressed.id) panel.activate(pressed.id);
   }
   updateCursor(pick());
 });
 
 canvas.addEventListener("pointercancel", () => {
-  if (S.mode === "peeling") S.mode = "painting";
-  S.dragging = false;
+  if (S.active?.mode === "peeling") {
+    S.active.mode = "painting";
+    S.active = null;
+  }
+  S.dragging = S.looking = false;
   S.pressed = null;
 });
 
-function detach() {
-  S.mode = "detaching";
-  S.detachT = 0;
-  S.detachFrom = { amount: dress.peel.amount, pull: { ...dress.peel.pull } };
+// Where a dress hangs once pulled out: beside its portrait, on the side the
+// wearer stands, so the empty patch stays in view; facing the wearer.
+function heldPose(ex) {
+  const scale = ex.paintPose.scale * HELD_GROWTH;
+  const centre = ex.slot.position;
+  const side = Math.sign(tmpV.copy(camera.position).sub(centre).dot(ex.right)) || -1;
+  const pos = centre.clone().addScaledVector(ex.normal, 0.45).addScaledVector(ex.right, side * 0.72);
+  pos.y = HELD_CENTRE_Y + scale / 2;
+  const yaw = Math.atan2(camera.position.x - pos.x, camera.position.z - pos.z);
+  return { pos, yaw, scale };
+}
+
+function detach(ex) {
+  ex.mode = "detaching";
+  ex.animT = 0;
+  ex.from = { amount: ex.dressMesh.peel.amount, pull: { ...ex.dressMesh.peel.pull } };
+  ex.held = heldPose(ex);
+  // Turn the short way round.
+  ex.held.yaw = ex.paintPose.yaw + THREE.MathUtils.euclideanModulo(ex.held.yaw - ex.paintPose.yaw + Math.PI, Math.PI * 2) - Math.PI;
   sound.tear();
-  log("detached");
+  log("detached", { dress: ex.dress.id });
   $("invite").classList.add("gone");
 }
 
-function openLabel() {
-  dress.group.updateMatrixWorld(true);
+// Another dress was pulled: this one flies back into its painting.
+function sendBack(ex) {
+  if (panel.isOpen) panel.close();
+  if (ex.mode === "painting") return;
+  ex.mode = "returning";
+  ex.animT = 0;
+  const g = ex.dressMesh.group;
+  ex.from = { pos: g.position.clone(), yaw: g.rotation.y, scale: g.scale.x, morph: ex.dressMesh.morph };
+  ex.from.yaw = ex.paintPose.yaw + THREE.MathUtils.euclideanModulo(ex.from.yaw - ex.paintPose.yaw + Math.PI, Math.PI * 2) - Math.PI;
+  ex.dressMesh.peel = restPeel();
+}
+
+function openLabel(ex) {
+  const d = ex.dressMesh;
+  d.group.updateMatrixWorld(true);
   const from = {
-    pos: dress.tag.getWorldPosition(new THREE.Vector3()),
-    scale: (0.1 * HELD_POSE.scale) / PANEL_SIZE.w,
+    pos: d.tag.getWorldPosition(new THREE.Vector3()),
+    scale: (0.1 * ex.held.scale) / PANEL_SIZE.w,
   };
-  const pos = HELD_POSE.pos.clone().add(new THREE.Vector3(0.95, -0.55, 0.35));
+  // Where the wearer is looking (they just pinched the label), a little
+  // right and below eye level, under a metre away, the way the Lens does it.
+  const fwd = camera.getWorldDirection(new THREE.Vector3());
+  fwd.y = 0;
+  fwd.normalize();
+  const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
+  const dist = Math.hypot(d.group.position.x - camera.position.x, d.group.position.z - camera.position.z);
+  const pos = camera.position.clone().addScaledVector(fwd, Math.min(dist * 0.6, 0.95)).addScaledVector(right, 0.15);
+  pos.y = camera.position.y - 0.1;
   const look = new THREE.Object3D();
   look.position.copy(pos);
   look.lookAt(camera.position.x, pos.y, camera.position.z);
-  panel.open(from, { pos, quat: look.quaternion.clone() });
+  panel.open(ex.dress, from, { pos, quat: look.quaternion.clone() });
 }
 
 function reset({ logIt = true } = {}) {
-  S.mode = "painting";
-  S.yaw = S.pitch = S.yawVel = 0;
-  S.dragging = false;
-  S.rotated = S.discovered = S.hintShown = false;
+  for (const ex of exhibits) restExhibit(ex);
+  S.active = null;
+  S.dragging = S.looking = false;
   S.pressed = null;
-  dress.morph = 0;
-  dress.peel = restPeel();
-  dress.group.position.copy(PAINT_POSE.pos);
-  dress.group.scale.setScalar(PAINT_POSE.scale);
-  dress.group.rotation.set(0, 0, 0);
   panel.reset();
+  walker.reset(START);
   $("invite").classList.remove("gone");
   if (logIt) log("reset");
   rehearsal.restart();
@@ -408,6 +493,10 @@ function reset({ logIt = true } = {}) {
 
 window.addEventListener("keydown", (e) => {
   if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+  if (walker.key(e, true)) {
+    e.preventDefault();
+    return;
+  }
   const k = e.key.toLowerCase();
   if (k === "r") reset();
   if (k === "l") $("btn-lab").click();
@@ -418,76 +507,97 @@ window.addEventListener("keydown", (e) => {
     optics = box.checked;
   }
 });
+window.addEventListener("keyup", (e) => walker.key(e, false));
+window.addEventListener("blur", () => walker.held.clear());
 
 // ── Frame loop ──────────────────────────────────────────────────────────────
 const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const easeOutBack = (t) => 1 + 2.2 * Math.pow(t - 1, 3) + 1.2 * Math.pow(t - 1, 2);
 const clock = new THREE.Clock();
 
-function step(dt, time) {
+function stepExhibit(ex, dt, time) {
+  const d = ex.dressMesh;
+  const g = d.group;
   // Hem glow: invites the pinch on hover, stays lit while pulling.
-  const glowTarget = S.mode === "peeling" ? 1 : S.mode === "painting" && S.hovering?.kind === "hem" ? 0.75 + 0.25 * Math.sin(time * 6) : 0;
-  S.hemHover += (glowTarget - S.hemHover) * Math.min(1, dt * 10);
-  dress.setHemGlow(S.hemHover);
+  const hovered = S.hovering?.kind === "hem" && S.hovering.ex === ex;
+  const glowTarget = ex.mode === "peeling" ? 1 : ex.mode === "painting" && hovered ? 0.75 + 0.25 * Math.sin(time * 6) : 0;
+  ex.hemHover += (glowTarget - ex.hemHover) * Math.min(1, dt * 10);
+  d.setHemGlow(ex.hemHover);
 
-  if (S.mode === "painting" && dress.peel.amount > 0) {
+  if (ex.mode === "painting" && d.peel.amount > 0) {
     // Springs back into the canvas with a little wobble.
-    const k = 140;
-    S.peelVel += (-k * dress.peel.amount - 16 * S.peelVel) * dt;
-    dress.peel.amount = Math.max(0, dress.peel.amount + S.peelVel * dt);
-    if (dress.peel.amount < 0.001) {
-      dress.peel = restPeel();
-      S.peelVel = 0;
+    ex.peelVel += (-140 * d.peel.amount - 16 * ex.peelVel) * dt;
+    d.peel.amount = Math.max(0, d.peel.amount + ex.peelVel * dt);
+    if (d.peel.amount < 0.001) {
+      d.peel = restPeel();
+      ex.peelVel = 0;
     }
   }
 
-  if (S.mode === "detaching") {
-    S.detachT = Math.min(1, S.detachT + dt / 1.5);
-    const t = S.detachT;
+  if (ex.mode === "detaching") {
+    ex.animT = Math.min(1, ex.animT + dt / 1.5);
+    const t = ex.animT;
     const e = easeInOut(t);
     const unroll = 1 - smoothstep(0, 0.55, t);
-    dress.peel.amount = S.detachFrom.amount * unroll;
-    dress.peel.pull.x = S.detachFrom.pull.x * unroll;
-    dress.peel.pull.y = S.detachFrom.pull.y * unroll;
-    dress.peel.attach = 0.3 * unroll;
-    dress.group.position.lerpVectors(PAINT_POSE.pos, HELD_POSE.pos, e);
-    dress.group.position.z += Math.sin(Math.PI * t) * 0.2;
-    dress.group.scale.setScalar(THREE.MathUtils.lerp(PAINT_POSE.scale, HELD_POSE.scale, e));
-    dress.morph = easeOutBack(smoothstep(0.2, 0.92, t));
+    d.peel.amount = ex.from.amount * unroll;
+    d.peel.pull.x = ex.from.pull.x * unroll;
+    d.peel.pull.y = ex.from.pull.y * unroll;
+    d.peel.attach = 0.3 * unroll;
+    g.position.lerpVectors(ex.paintPose.pos, ex.held.pos, e).addScaledVector(ex.normal, Math.sin(Math.PI * t) * 0.2);
+    g.scale.setScalar(THREE.MathUtils.lerp(ex.paintPose.scale, ex.held.scale, e));
+    g.rotation.set(0, THREE.MathUtils.lerp(ex.paintPose.yaw, ex.held.yaw, e), 0);
+    d.morph = easeOutBack(smoothstep(0.2, 0.92, t));
     if (t >= 1) {
-      dress.morph = 1;
-      dress.peel = restPeel();
-      S.mode = "held";
-      S.heldSince = time;
+      d.morph = 1;
+      d.peel = restPeel();
+      ex.mode = "held";
+      ex.heldSince = time;
     }
   }
 
-  if (S.mode === "held") {
-    if (!S.dragging) {
-      S.yaw += S.yawVel * dt;
-      S.yawVel *= Math.exp(-3 * dt);
-      S.pitch *= Math.exp(-2 * dt);
-    }
-    if (panel.isOpen && !S.dragging) S.yawVel *= Math.exp(-6 * dt);
-    const sway = 0.07 * Math.sin(time * 0.8);
-    dress.group.rotation.set(S.pitch, S.yaw + sway, 0.02 * Math.sin(time * 1.1), "YXZ");
+  if (ex.mode === "returning") {
+    ex.animT = Math.min(1, ex.animT + dt / 1.0);
+    const e = easeInOut(ex.animT);
+    g.position.lerpVectors(ex.from.pos, ex.paintPose.pos, e);
+    g.scale.setScalar(THREE.MathUtils.lerp(ex.from.scale, ex.paintPose.scale, e));
+    g.rotation.set(0, THREE.MathUtils.lerp(ex.from.yaw, ex.paintPose.yaw, e), 0);
+    d.morph = ex.from.morph * (1 - smoothstep(0.3, 0.9, ex.animT));
+    if (ex.animT >= 1) restExhibit(ex);
+  }
 
-    const back = backFacing();
-    if (!S.discovered && back > 0.55) {
-      S.discovered = true;
-      sound.chime();
-      log("back_discovered", { unprompted: !S.hintShown, seconds_held: Number((time - S.heldSince).toFixed(1)) });
+  if (ex.mode === "held") {
+    if (!S.dragging) {
+      ex.yaw += ex.yawVel * dt;
+      ex.yawVel *= Math.exp(-3 * dt);
+      ex.pitch *= Math.exp(-2 * dt);
     }
-    if ($("opt-hint").checked && !S.discovered && !S.hintShown && time - S.heldSince > HINT_AFTER) {
-      S.hintShown = true;
-      S.yawVel += 3.2;
-      log("hint_shown");
+    if (panel.isOpen && !S.dragging) ex.yawVel *= Math.exp(-6 * dt);
+    const sway = 0.07 * Math.sin(time * 0.8);
+    g.rotation.set(ex.pitch, ex.held.yaw + ex.yaw + sway, 0.02 * Math.sin(time * 1.1), "YXZ");
+
+    if (!ex.discovered && backFacing(ex) > 0.55) {
+      ex.discovered = true;
+      sound.chime();
+      log("back_discovered", { dress: ex.dress.id, unprompted: !ex.hintShown, seconds_held: Number((time - ex.heldSince).toFixed(1)) });
+    }
+    if ($("opt-hint").checked && !ex.discovered && !ex.hintShown && time - ex.heldSince > HINT_AFTER) {
+      ex.hintShown = true;
+      ex.yawVel += 3.2;
+      log("hint_shown", { dress: ex.dress.id });
     }
     // The tag breathes once the back has been seen, to invite a pinch.
-    const tagHover = S.hovering?.kind === "tag";
-    dress.tag.scale.setScalar(tagHover ? 1.15 : S.discovered ? 1 + 0.05 * Math.sin(time * 4) : 1);
+    const tagHover = S.hovering?.kind === "tag" && S.hovering.ex === ex;
+    d.tag.scale.setScalar(tagHover ? 1.15 : ex.discovered ? 1 + 0.05 * Math.sin(time * 4) : 1);
   }
-  dress.update();
+  if (ex.mode !== "painting" || d.peel.amount > 0 || ex.hemHover > 0.001 || ex.needsUpdate !== false) {
+    d.update();
+    ex.needsUpdate = ex.mode !== "painting" || d.peel.amount > 0;
+  }
+}
+
+function step(dt, time) {
+  walker.update(dt);
+  for (const ex of exhibits) stepExhibit(ex, dt, time);
   panel.update(dt, time);
 }
 
@@ -540,17 +650,20 @@ renderer.setAnimationLoop(() => {
 function toScreen(v) {
   const p = v.clone().project(camera);
   const r = canvas.getBoundingClientRect();
-  return { x: Math.round(r.left + ((p.x + 1) / 2) * r.width), y: Math.round(r.top + ((1 - p.y) / 2) * r.height) };
+  return { x: Math.round(r.left + ((p.x + 1) / 2) * r.width), y: Math.round(r.top + ((1 - p.y) / 2) * r.height), onScreen: p.z < 1 && Math.abs(p.x) < 1 && Math.abs(p.y) < 1 };
 }
 
 // Read-only state for automated rehearsal checks: where things are on
 // screen and what the flow is doing.
 window.__demo = {
   get mode() {
-    return S.mode;
+    return S.active?.mode ?? "painting";
+  },
+  get active() {
+    return S.active?.dress.id ?? null;
   },
   get discovered() {
-    return S.discovered;
+    return S.active?.discovered ?? false;
   },
   get panelState() {
     return panel.isOpen ? panel.state : "closed";
@@ -559,17 +672,34 @@ window.__demo = {
     return panel.result;
   },
   get backFacing() {
-    return backFacing();
+    return S.active ? backFacing(S.active) : null;
   },
-  targets() {
+  camera() {
+    return { x: camera.position.x, z: camera.position.z, yaw: walker.yaw, pitch: walker.pitch };
+  },
+  exhibits() {
     scene.updateMatrixWorld(true);
+    return exhibits.map((ex) => ({
+      id: ex.dress.id,
+      mode: ex.mode,
+      reachable: reachable(ex),
+      distance: Number(camera.position.distanceTo(ex.slot.position).toFixed(2)),
+      painting: toScreen(ex.slot.position),
+    }));
+  },
+  // Screen points for one exhibit (default: the active one).
+  targets(id) {
+    scene.updateMatrixWorld(true);
+    const ex = id ? exhibits.find((e) => e.dress.id === id) : S.active;
     const world = (o) => o.getWorldPosition(new THREE.Vector3());
     const buttons = {};
-    for (const b of panel.buttons) {
+    for (const b of panel.buttons.filter((b) => b.enabled)) {
       const u = (b.x + b.w / 2) / panel.canvas.width;
       const v = (b.y + b.h / 2) / panel.canvas.height;
       buttons[b.id] = toScreen(panel.front.localToWorld(new THREE.Vector3((u - 0.5) * PANEL_SIZE.w, (0.5 - v) * PANEL_SIZE.h, 0)));
     }
-    return { hem: toScreen(world(dress.hemHit)), dress: toScreen(world(dress.grabHit)), tag: toScreen(world(dress.tag)), buttons };
+    if (!ex) return { buttons };
+    const d = ex.dressMesh;
+    return { hem: toScreen(world(d.hemHit)), dress: toScreen(world(d.grabHit)), tag: toScreen(world(d.tag)), buttons };
   },
 };

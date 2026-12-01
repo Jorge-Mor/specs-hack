@@ -1,0 +1,169 @@
+{
+  "dresses": [
+    {
+      "id": "sofia",
+      "name": "Sofia Dress",
+      "maker": "Diane von Furstenberg",
+      "colour": "Signature Red",
+      "store": "DVF Belgium · Rue du Grand Cerf, Bruxelles",
+      "url": "https://dvfbelgium.com/en/products/sofia-dress-1",
+      "description": "Signature Red viscose gown, ruffled off the shoulder, with ruffles winding around the back.",
+      "price": 615,
+      "shipping": 0,
+      "currency": "EUR",
+      "checked": "2026-11-30",
+      "photos": {
+        "front": "https://cdn.shopify.com/s/files/1/0510/8308/3926/files/D448ASGREDTIJY_A1.jpg",
+        "back": "https://cdn.shopify.com/s/files/1/0510/8308/3926/files/D448ASGREDTIJY_A3.jpg"
+      },
+      "sizes": [
+        { "label": "XS", "available": true },
+        { "label": "S", "available": true },
+        { "label": "M", "available": false },
+        { "label": "L", "available": false },
+        { "label": "XL", "available": false }
+      ]
+    },
+    {
+      "id": "sasha",
+      "name": "Sasha Dress",
+      "maker": "Diane von Furstenberg",
+      "colour": "Plum",
+      "store": "DVF Belgium · Rue du Grand Cerf, Bruxelles",
+      "url": "https://dvfbelgium.com/en/products/sasha-dress",
+      "description": "Plum tissue-jersey maxi with a deep V-neckline and sheer sleeves.",
+      "price": 725,
+      "shipping": 0,
+      "currency": "EUR",
+      "checked": "2026-11-30",
+      "photos": {
+        "front": "https://cdn.shopify.com/s/files/1/0510/8308/3926/files/D263CPPLUMTIJY_A1.jpg",
+        "back": "https://cdn.shopify.com/s/files/1/0510/8308/3926/files/D263CPPLUMTIJY_A3.jpg"
+      },
+      "sizes": [
+        { "label": "XS", "available": false },
+        { "label": "S", "available": false },
+        { "label": "M", "available": true },
+        { "label": "L", "available": true },
+        { "label": "XL", "available": true }
+      ]
+    },
+    {
+      "id": "apollo",
+      "name": "Apollo Dress",
+      "maker": "Diane von Furstenberg",
+      "colour": "Cera Flower Brine",
+      "store": "DVF Belgium · Rue du Grand Cerf, Bruxelles",
+      "url": "https://dvfbelgium.com/en/products/apollo-dress-octobre26",
+      "description": "Floral maxi with a high neckline, ruching along the side and a single slit.",
+      "price": 975,
+      "shipping": 0,
+      "currency": "EUR",
+      "checked": "2026-11-30",
+      "photos": {
+        "front": "https://cdn.shopify.com/s/files/1/0510/8308/3926/files/D995XCBRNEMTJY_A1.jpg",
+        "back": "https://cdn.shopify.com/s/files/1/0510/8308/3926/files/D995XCBRNEMTJY_A3.jpg"
+      },
+      "sizes": [
+        { "label": "XS", "available": true },
+        { "label": "S", "available": true },
+        { "label": "M", "available": true },
+        { "label": "L", "available": false }
+      ]
+    },
+    {
+      "id": "abigail",
+      "name": "Abigail Maxi Wrap Dress",
+      "maker": "Diane von Furstenberg",
+      "colour": "Chain Link Medium Black",
+      "store": "DVF Belgium · Rue du Grand Cerf, Bruxelles",
+      "url": "https://dvfbelgium.com/en/products/abigail-silk-jersey-wrap-dress",
+      "description": "The wrap, in signature silk jersey: a classic collar and three-quarter sleeves.",
+      "price": 885,
+      "shipping": 0,
+      "currency": "EUR",
+      "checked": "2026-11-30",
+      "photos": {
+        "front": "https://cdn.shopify.com/s/files/1/0510/8308/3926/files/D999BCLMEDSLJY_A1.jpg",
+        "back": "https://cdn.shopify.com/s/files/1/0510/8308/3926/files/D999BCLMEDSLJY_A3.jpg"
+      },
+      "sizes": [
+        { "label": "XS", "available": true },
+        { "label": "S", "available": true },
+        { "label": "M", "available": true },
+        { "label": "L", "available": true },
+        { "label": "XL", "available": true }
+      ]
+    },
+    {
+      "id": "sana-two",
+      "name": "Sana Two Dress",
+      "maker": "Diane von Furstenberg",
+      "colour": "Paglia Stripe Oxide",
+      "store": "DVF Belgium · Rue du Grand Cerf, Bruxelles",
+      "url": "https://dvfbelgium.com/en/products/sana-two-dress-octobre26",
+      "description": "Striped jersey wrap with a pointed collar.",
+      "price": 540,
+      "shipping": 0,
+      "currency": "EUR",
+      "checked": "2026-11-30",
+      "photos": {
+        "front": "https://cdn.shopify.com/s/files/1/0510/8308/3926/files/D533APOXDEMDJY_A1.jpg",
+        "back": "https://cdn.shopify.com/s/files/1/0510/8308/3926/files/D533APOXDEMDJY_A3.jpg"
+      },
+      "sizes": [
+        { "label": "XS", "available": true },
+        { "label": "S", "available": true },
+        { "label": "M", "available": true },
+        { "label": "L", "available": true },
+        { "label": "XL", "available": true }
+      ]
+    },
+    {
+      "id": "darrius",
+      "name": "Darrius Long Sleeve Dress",
+      "maker": "Diane von Furstenberg",
+      "colour": "Serpente Mini Indian Pink",
+      "store": "DVF Belgium · Rue du Grand Cerf, Bruxelles",
+      "url": "https://dvfbelgium.com/en/products/darrius-long-sleeve-dress-4",
+      "description": "Close-fitting snake-print jersey with long sleeves.",
+      "price": 450,
+      "shipping": 0,
+      "currency": "EUR",
+      "checked": "2026-11-30",
+      "photos": {
+        "front": "https://cdn.shopify.com/s/files/1/0510/8308/3926/files/D030BSEMPKTIJY_A1.jpg",
+        "back": "https://cdn.shopify.com/s/files/1/0510/8308/3926/files/D030BSEMPKTIJY_A3.jpg"
+      },
+      "sizes": [
+        { "label": "XS", "available": true },
+        { "label": "S", "available": true },
+        { "label": "M", "available": true },
+        { "label": "L", "available": true },
+        { "label": "XL", "available": true }
+      ]
+    },
+    {
+      "id": "nora",
+      "name": "Nora Dress",
+      "maker": "Diane von Furstenberg",
+      "colour": "Tavern Stripe Green",
+      "store": "DVF Belgium · Rue du Grand Cerf, Bruxelles",
+      "url": "https://dvfbelgium.com/en/products/nora-dress",
+      "description": "Sleeveless striped dress, with a flowing scarf and a belt at the waist.",
+      "price": 790,
+      "shipping": 0,
+      "currency": "EUR",
+      "checked": "2026-11-30",
+      "photos": {
+        "front": "https://cdn.shopify.com/s/files/1/0510/8308/3926/files/D460ATSGLNSSGT_A1.jpg",
+        "back": "https://cdn.shopify.com/s/files/1/0510/8308/3926/files/D460ATSGLNSSGT_A3.jpg"
+      },
+      "sizes": [
+        { "label": "XS", "available": true },
+        { "label": "S", "available": true },
+        { "label": "M", "available": false }
+      ]
+    }
+  ]
+}

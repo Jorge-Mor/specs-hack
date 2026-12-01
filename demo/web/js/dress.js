@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { vertex, frontUV, backUV, restPeel, BACK_TOP } from "./shape.js";
+import { makeShape, restPeel } from "./shape.js";
 import { tagTexture } from "./art.js";
 
 const NU = 48; // columns per half (front or back)
@@ -17,14 +17,21 @@ function load(url) {
   );
 }
 
-// The textures made from the product photos (demo/tools/dress_from_photos.py).
-export async function loadDressTextures() {
-  const [front, back, painted] = await Promise.all([
-    load("textures/dress-front.png"),
-    load("textures/dress-back.png"),
-    load("textures/dress-front-painted.png"),
+// One dress's assets, made from its product photos
+// (demo/tools/dress_from_photos.py → dresses/<id>/).
+export async function loadDressAssets(id) {
+  const dir = `dresses/${id}`;
+  const [front, back, painted, figure, shapeData] = await Promise.all([
+    load(`${dir}/front.png`),
+    load(`${dir}/back.png`),
+    load(`${dir}/painted.png`),
+    load(`${dir}/figure.png`),
+    fetch(`${dir}/shape.json`).then((r) => {
+      if (!r.ok) throw new Error(`Couldn't load ${dir}/shape.json; run demo/tools/dress_from_photos.py`);
+      return r.json();
+    }),
   ]);
-  return { front, back, painted };
+  return { id, shape: makeShape(shapeData), textures: { front, back, painted, figure } };
 }
 
 function shellGeometry(theta0, uvFn) {
@@ -100,7 +107,8 @@ function fabricMaterial(photo, painted) {
 }
 
 export class Dress {
-  constructor(textures) {
+  constructor({ shape, textures }) {
+    this.shape = shape;
     this.group = new THREE.Group();
     this.group.name = "dress";
     this.morph = 0;
@@ -108,14 +116,14 @@ export class Dress {
 
     this.frontMat = fabricMaterial(textures.front, textures.painted);
     this.backMat = fabricMaterial(textures.back, null);
-    this.front = new THREE.Mesh(shellGeometry(-Math.PI / 2, frontUV), this.frontMat);
-    this.back = new THREE.Mesh(shellGeometry(Math.PI / 2, backUV), this.backMat);
+    this.front = new THREE.Mesh(shellGeometry(-Math.PI / 2, shape.frontUV), this.frontMat);
+    this.back = new THREE.Mesh(shellGeometry(Math.PI / 2, shape.backUV), this.backMat);
     this.front.name = "dress-front";
     this.back.name = "dress-back";
     this.group.add(this.front, this.back);
 
-    // Woven label inside the back neckline, plus a generous invisible hit
-    // area so it is easy to pinch.
+    // Woven label sewn in at the back neckline, plus a generous invisible
+    // hit area so it is easy to pinch.
     const tagTex = new THREE.CanvasTexture(tagTexture());
     tagTex.colorSpace = THREE.SRGBColorSpace;
     this.tag = new THREE.Mesh(
@@ -123,7 +131,6 @@ export class Dress {
       new THREE.MeshBasicMaterial({ map: tagTex, toneMapped: false }),
     );
     this.tag.name = "label-tag";
-    // Seen from the front through the neckline: the label's plain back.
     const tagBack = new THREE.Mesh(this.tag.geometry, new THREE.MeshBasicMaterial({ color: 0x14161f }));
     tagBack.rotation.y = Math.PI;
     this.tag.add(tagBack);
@@ -131,17 +138,21 @@ export class Dress {
     this.tagHit.name = "label-tag-hit";
     this.group.add(this.tag, this.tagHit);
 
-    // Pinch target for the hem while the dress is still painted.
-    this.hemHit = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.35), new THREE.MeshBasicMaterial({ visible: false }));
+    // Pinch target for the hem while the dress is still painted, as wide as
+    // the skirt there.
+    const hemW = 2 * Math.max(shape.halfWidth(0.85), shape.halfWidth(1)) + 0.1;
+    this.hemHit = new THREE.Mesh(new THREE.PlaneGeometry(hemW, 0.35), new THREE.MeshBasicMaterial({ visible: false }));
     this.hemHit.position.set(0, -0.83, 0.02);
     this.hemHit.name = "hem-hit";
     // Grab volume for turning the garment: the skirt, below the label.
-    this.grabHit = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.75, 16), new THREE.MeshBasicMaterial({ visible: false }));
+    let r = 0;
+    for (let v = 0.3; v <= 1; v += 0.05) r = Math.max(r, shape.halfWidth(v));
+    this.grabHit = new THREE.Mesh(new THREE.CylinderGeometry(r + 0.03, r + 0.03, 0.75, 16), new THREE.MeshBasicMaterial({ visible: false }));
     this.grabHit.position.set(0, -0.6, 0);
     this.grabHit.name = "dress-grab";
     this.group.add(this.hemHit, this.grabHit);
 
-    this.update(0);
+    this.update();
   }
 
   setHemGlow(v) {
@@ -157,7 +168,7 @@ export class Dress {
       const params = g.userData.params;
       const pos = g.attributes.position.array;
       for (let k = 0; k < params.length / 2; k++) {
-        vertex(params[k * 2], params[k * 2 + 1], this.morph, this.peel, tmp);
+        this.shape.vertex(params[k * 2], params[k * 2 + 1], this.morph, this.peel, tmp);
         pos[k * 3] = tmp[0];
         pos[k * 3 + 1] = tmp[1];
         pos[k * 3 + 2] = tmp[2];
@@ -177,7 +188,7 @@ export class Dress {
       mat.color.setScalar(0.6 * m);
     }
 
-    vertex(Math.PI, BACK_TOP + 0.012, m, this.peel, tmp);
+    this.shape.vertex(Math.PI, this.shape.BACK_TOP + 0.012, m, this.peel, tmp);
     // Just outside the back's fabric (the back faces -z).
     this.tag.position.set(tmp[0], tmp[1], tmp[2] - 0.006);
     this.tag.rotation.set(0, Math.PI, 0);

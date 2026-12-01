@@ -1,16 +1,22 @@
-// Procedural art: the portrait, the plaque and the woven label. The dress
-// itself comes from the product photos; the portrait cuts its patch from the
-// same cut-out so the brushstroke lifts off the canvas without a seam.
-import { W, halfWidth } from "./shape.js";
+// Procedural art: the portraits, plaques and the woven label. Each dress and
+// the wearer around it come from its product photos (figure.png, painted);
+// the portrait cuts its patch from the dress's own cut-out so the
+// brushstroke lifts off the canvas without a seam.
 
 // Painting canvas: 1 px = 1 mm, 0.9 m × 1.2 m.
 export const PAINTING = { width: 0.9, height: 1.2, px: 1000 };
-// Where the dress sits in the painting: the top of its fabric (metres from
-// the painting centre) and its height in metres. A floor-length gown on a
-// figure two-thirds life size.
-export const DRESS_IN_PAINTING = { x: 0, y: 0.285, scale: 0.75 };
+// Every wearer is painted the same height, standing on the terrace, so a
+// knee-length dress comes out smaller than a gown, as it should.
+const FIGURE_HEIGHT = 0.9; // metres, head to toe
+const FEET_Y = -0.43; // metres from the painting centre
 
-export const STORE = { brand: "DIANE VON FURSTENBERG", line2: "BRUXELLES · RUE DU GRAND CERF" };
+// Where the dress sits in its painting: the top of its fabric (x, y metres
+// from the painting centre) and its height in metres (scale).
+export function dressInPainting(shape) {
+  const { v0, v1 } = shape.FIGURE;
+  const scale = FIGURE_HEIGHT / (v1 - v0);
+  return { x: 0, y: FEET_Y + v1 * scale, scale };
+}
 
 function rng(seed) {
   let a = seed >>> 0;
@@ -63,10 +69,6 @@ function hsl(h, s, l) {
 const PX = PAINTING.px;
 const px = (x) => (x + PAINTING.width / 2) * PX;
 const py = (y) => (PAINTING.height / 2 - y) * PX;
-// Dress-local (x, v) → painting pixels.
-const dx = (x) => px(DRESS_IN_PAINTING.x + x * DRESS_IN_PAINTING.scale);
-const dy = (v) => py(DRESS_IN_PAINTING.y - v * DRESS_IN_PAINTING.scale);
-const dw = (v) => halfWidth(v) * DRESS_IN_PAINTING.scale * PX;
 
 function cloud(ctx, r, cx, cy, size) {
   for (let i = 0; i < 26; i++) {
@@ -100,60 +102,58 @@ function townHall(ctx, x, base) {
   }
 }
 
-function skin(ctx, path, light) {
-  const g = ctx.createLinearGradient(light[0], light[1], light[2], light[3]);
-  g.addColorStop(0, "#f2c6a4");
-  g.addColorStop(1, "#c98c6c");
-  ctx.fillStyle = g;
-  ctx.fill(path);
+// The bowler hat and, over the face (centred at cx, cy), the apple.
+function sonOfMan(ctx, cx, cy, r) {
+  const a = r * 0.92; // apple radius: covers the face to the chin
+  const brimY = cy - a * 1.02;
+  ctx.fillStyle = "#2b2f3a";
+  ctx.beginPath();
+  ctx.ellipse(cx, brimY, r * 1.45, r * 0.22, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(cx, brimY - r * 0.36, r * 0.92, r * 0.7, 0, Math.PI, 0);
+  ctx.fillRect(cx - r * 0.92, brimY - r * 0.4, r * 1.84, r * 0.38);
+  ctx.fill();
+  ctx.fillStyle = "#3d4452";
+  ctx.fillRect(cx - r * 0.92, brimY - r * 0.24, r * 1.84, r * 0.12);
+  const apple = ctx.createRadialGradient(cx - a * 0.32, cy - a * 0.4, a * 0.15, cx, cy, a * 1.1);
+  apple.addColorStop(0, "#c8f06a");
+  apple.addColorStop(0.6, "#6fb33a");
+  apple.addColorStop(1, "#3c7a22");
+  ctx.fillStyle = apple;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, a, a * 0.93, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "#4a3018";
+  ctx.lineWidth = Math.max(2, a * 0.07);
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - a * 0.85);
+  ctx.quadraticCurveTo(cx + a * 0.04, cy - a * 1.0, cx + a * 0.14, cy - a * 1.1);
+  ctx.stroke();
+  ctx.fillStyle = "#4f9a33";
+  ctx.beginPath();
+  ctx.ellipse(cx + a * 0.36, cy - a * 0.95, a * 0.25, a * 0.1, -0.5, 0, Math.PI * 2);
+  ctx.fill();
 }
 
-function limb(points, widths) {
-  // A tapered limb through points, widths per point.
-  const left = [];
-  const right = [];
-  for (let i = 0; i < points.length; i++) {
-    const [x, y] = points[i];
-    const [nx0, ny0] = points[Math.min(i + 1, points.length - 1)];
-    const [px0, py0] = points[Math.max(i - 1, 0)];
-    let ddx = nx0 - px0;
-    let ddy = ny0 - py0;
-    const len = Math.hypot(ddx, ddy) || 1;
-    ddx /= len;
-    ddy /= len;
-    left.push([x - ddy * widths[i], y + ddx * widths[i]]);
-    right.push([x + ddy * widths[i], y - ddx * widths[i]]);
-  }
-  const p = new Path2D();
-  [...left, ...right.reverse()].forEach(([x, y], i) => (i ? p.lineTo(x, y) : p.moveTo(x, y)));
-  p.closePath();
-  return p;
-}
-
-// The dress cut-out (dress-front.png alpha) as a solid silhouette in the
-// painting's pixels. The mesh stretches each texture row to its half width,
-// so drawing the texture over x ∈ [-W, W] lands its edge on the mesh edge.
-function silhouette(dressImage, color, grow = 1) {
-  const s = DRESS_IN_PAINTING.scale * PX;
-  const w = 2 * W * s * grow;
-  const h = s * (1 + (grow - 1) * 0.3);
-  const c = canvas(PAINTING.width * PX, PAINTING.height * PX);
-  const ctx = c.getContext("2d");
-  ctx.drawImage(dressImage, dx(0) - w / 2, dy(0) - (h - s) / 2, w, h);
-  ctx.globalCompositeOperation = "source-in";
-  ctx.fillStyle = color;
-  ctx.fillRect(0, 0, c.width, c.height);
-  return c;
-}
-
-// patch: "linen" shows primed canvas and the underdrawing where the dress was;
-// "void" leaves a dark hole, which is what a physical print needs under an
-// additive display (dark reads as see-through, so the virtual dress stays
+// portraitTexture paints one dress's portrait.
+// assets: {shape, textures: {front, figure}} from loadDressAssets.
+// patch: "linen" shows primed canvas and the underdrawing where the dress
+// was; "void" leaves a dark hole, which is what a physical print needs under
+// an additive display (dark reads as see-through, so the virtual dress stays
 // vivid and its absence reads as a hole).
-// dressImage: the loaded dress-front.png, whose alpha shapes the patch.
 // scale: pixels per millimetre (1 for the Lens texture, 5 for a 0.9 × 1.2 m
 // print at ~127 dpi). Drawing coordinates stay in millimetres.
-export function portraitTexture({ dressImage, patch = "linen", scale = 1 }) {
+export function portraitTexture({ assets, patch = "linen", scale = 1 }) {
+  const { shape } = assets;
+  const dressImage = assets.textures.front.image;
+  const figureImage = assets.textures.figure.image;
+  const L = dressInPainting(shape);
+  // Dress-local (x, v) → painting pixels.
+  const dx = (x) => px(L.x + x * L.scale);
+  const dy = (v) => py(L.y - v * L.scale);
+  const len = (u) => u * L.scale * PX;
+
   const Wd = PAINTING.width * PX;
   const H = PAINTING.height * PX;
   const c = canvas(Wd * scale, H * scale);
@@ -194,99 +194,57 @@ export function portraitTexture({ dressImage, patch = "linen", scale = 1 }) {
   ctx.lineTo(Wd, 936);
   ctx.stroke();
 
-  // Shadow under the figure.
-  const hem = dy(1);
+  // Shadow at the feet.
+  const F = shape.FIGURE;
   ctx.fillStyle = "rgba(70,45,25,0.35)";
   ctx.beginPath();
-  ctx.ellipse(dx(0) + 15, hem + 6, dw(1) * 1.1, 18, 0, 0, Math.PI * 2);
+  ctx.ellipse(dx(0) + 15, dy(F.v1) - 4, len(Math.max(shape.halfWidth(1), 0.12)) * 1.2, 16, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Arms: from under the shoulder ruffle down beside the skirt.
-  const cx = dx(0);
-  for (const s of [-1, 1]) {
-    const shoulder = [cx + s * dw(0.07) * 0.82, dy(0.06)];
-    const elbow = [cx + s * (dw(0.26) + 16), dy(0.27)];
-    const wrist = [cx + s * (dw(0.42) + 12), dy(0.42)];
-    const arm = limb([shoulder, elbow, wrist], [17, 13, 10]);
-    skin(ctx, arm, [cx - s * 40, shoulder[1], cx + s * 160, wrist[1]]);
-    ctx.beginPath();
-    ctx.ellipse(wrist[0] + s * 2, wrist[1] + 18, 11, 19, -s * 0.15, 0, Math.PI * 2);
-    ctx.fillStyle = "#e3b293";
-    ctx.fill();
-  }
+  // The wearer from the photo, as paint (hair, skin, shoes), then the hat
+  // and the apple where the face should be.
+  ctx.drawImage(figureImage, dx(F.x0), dy(F.v0), len(F.x1 - F.x0), len(F.v1 - F.v0));
+  sonOfMan(ctx, dx(shape.HEAD.x), dy(shape.HEAD.v), len(shape.HEAD.r));
 
-  // Neck, shoulders and chest: what shows through the neckline and between
-  // the straps.
-  const top = dy(0);
-  const torso = new Path2D();
-  torso.moveTo(cx - 22, top - 55);
-  torso.lineTo(cx + 22, top - 55);
-  torso.lineTo(cx + 24, top - 10);
-  torso.quadraticCurveTo(cx + dw(0.06) * 0.9, top, cx + dw(0.08) * 0.85, dy(0.08));
-  torso.lineTo(cx + dw(0.2) * 0.9, dy(0.3));
-  torso.lineTo(cx - dw(0.2) * 0.9, dy(0.3));
-  torso.lineTo(cx - dw(0.08) * 0.85, dy(0.08));
-  torso.quadraticCurveTo(cx - dw(0.06) * 0.9, top, cx - 24, top - 10);
-  torso.closePath();
-  skin(ctx, torso, [cx - 60, top - 40, cx + 60, dy(0.2)]);
-
-  // Hair, bowler hat and the apple where the face should be.
-  const head = top - 95;
-  ctx.fillStyle = "#5a2d1a";
-  ctx.beginPath();
-  ctx.ellipse(cx, head - 14, 70, 64, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "#2b2f3a";
-  ctx.beginPath();
-  ctx.ellipse(cx, head - 68, 92, 14, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.ellipse(cx, head - 90, 58, 44, 0, Math.PI, 0);
-  ctx.fillRect(cx - 58, head - 92, 116, 24);
-  ctx.fill();
-  ctx.fillStyle = "#3d4452";
-  ctx.fillRect(cx - 58, head - 82, 116, 8);
-  const apple = ctx.createRadialGradient(cx - 18, head - 22, 8, cx, head - 2, 62);
-  apple.addColorStop(0, "#c8f06a");
-  apple.addColorStop(0.6, "#6fb33a");
-  apple.addColorStop(1, "#3c7a22");
-  ctx.fillStyle = apple;
-  ctx.beginPath();
-  ctx.ellipse(cx, head, 56, 52, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = "#4a3018";
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.moveTo(cx, head - 48);
-  ctx.quadraticCurveTo(cx + 2, head - 58, cx + 8, head - 64);
-  ctx.stroke();
-  ctx.fillStyle = "#4f9a33";
-  ctx.beginPath();
-  ctx.ellipse(cx + 20, head - 54, 14, 6, -0.5, 0, Math.PI * 2);
-  ctx.fill();
+  // The dress cut-out (front.png alpha) as a solid silhouette. The mesh
+  // stretches each texture row to its half width, so drawing the texture
+  // over x ∈ [-W, W] lands its edge on the mesh edge.
+  const silhouette = (color, grow) => {
+    const s = len(1);
+    const w = 2 * shape.W * s * grow;
+    const h = s * (1 + (grow - 1) * 0.3);
+    const out = canvas(Wd, H);
+    const o = out.getContext("2d");
+    o.drawImage(dressImage, dx(0) - w / 2, dy(0) - (h - s) / 2, w, h);
+    o.globalCompositeOperation = "source-in";
+    o.fillStyle = color;
+    o.fillRect(0, 0, Wd, H);
+    return out;
+  };
 
   // The patch the dress leaves behind: a graphite underdrawing ring, then
   // primed linen (or a dark void) in the dress's exact cut-out.
-  const ink = patch === "void" ? "rgba(220,220,230,0.6)" : "rgba(70,70,70,0.7)";
-  ctx.drawImage(silhouette(dressImage, ink, 1.012), 0, 0);
-  const fill = silhouette(dressImage, patch === "void" ? "#07070a" : "#ece3cf", 0.99);
+  const top = dy(0);
+  const hem = dy(1);
+  const cx = dx(0);
+  ctx.drawImage(silhouette(patch === "void" ? "rgba(220,220,230,0.6)" : "rgba(70,70,70,0.7)", 1.012), 0, 0);
+  const fill = silhouette(patch === "void" ? "#07070a" : "#ece3cf", 0.99);
+  const f = fill.getContext("2d");
+  f.globalCompositeOperation = "source-atop";
   if (patch !== "void") {
-    const f = fill.getContext("2d");
-    f.globalCompositeOperation = "source-atop";
+    const half = len(shape.W);
     for (let i = 0; i < 4000; i++) {
-      const x = cx - 160 + r() * 320;
+      const x = cx - half + r() * 2 * half;
       const y = top + r() * (hem - top);
       f.fillStyle = r() < 0.5 ? "rgba(160,140,110,0.10)" : "rgba(255,255,255,0.18)";
       f.fillRect(x, y, r() < 0.5 ? 6 : 1, r() < 0.5 ? 1 : 6);
     }
   }
-  const f = fill.getContext("2d");
-  f.globalCompositeOperation = "source-atop";
   f.save();
   f.translate(cx, dy(0.62));
   f.rotate(-0.06);
   f.fillStyle = patch === "void" ? "rgba(235,230,220,0.8)" : "rgba(60,55,50,0.8)";
-  f.font = "italic 24px 'Snell Roundhand', 'Apple Chancery', 'Brush Script MT', cursive";
+  f.font = `italic ${Math.round(Math.min(24, len(0.06)))}px 'Snell Roundhand', 'Apple Chancery', 'Brush Script MT', cursive`;
   f.textAlign = "center";
   f.fillText("Ceci n'est pas une robe.", 0, 0);
   f.restore();
@@ -301,7 +259,8 @@ export function portraitTexture({ dressImage, patch = "linen", scale = 1 }) {
   return c;
 }
 
-export function plaqueTexture() {
+// The brass plaque under each portrait. dress: the catalog entry.
+export function plaqueTexture(dress) {
   const c = canvas(640, 140);
   const ctx = c.getContext("2d");
   const g = ctx.createLinearGradient(0, 0, 640, 140);
@@ -315,7 +274,7 @@ export function plaqueTexture() {
   ctx.font = "italic 44px Didot, 'Bodoni 72', Georgia, serif";
   ctx.fillText("Ceci n'est pas une robe.", 320, 64);
   ctx.font = "22px Didot, 'Bodoni 72', Georgia, serif";
-  ctx.fillText("after Diane von Furstenberg, Sofia · Bruxelles, 2026", 320, 108);
+  ctx.fillText(`after ${dress.maker}, ${dress.name.replace(/ Dress$/, "")} · ${dress.colour}`, 320, 108, 600);
   return c;
 }
 
@@ -343,7 +302,7 @@ export function tagTexture() {
   ctx.fillText("VON FURSTENBERG", 200, 136);
   ctx.font = "20px 'Avenir Next', Helvetica, sans-serif";
   ctx.fillStyle = "#5b4630";
-  ctx.fillText("100% VISCOSE · BRUXELLES", 200, 190);
+  ctx.fillText("DVF BELGIUM · BRUXELLES", 200, 190);
   return c;
 }
 

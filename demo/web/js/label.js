@@ -47,12 +47,12 @@ const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
 export class LabelPanel {
   // getScenario(): current rehearsal scenario id ("" = normal).
-  // onEvent(type, data): rehearsal log.
+  // onEvent(type, data): rehearsal log; every event names the dress.
   constructor({ getScenario, onEvent, sound }) {
     this.getScenario = getScenario;
-    this.onEvent = onEvent;
+    this.onEvent = (type, data) => onEvent(type, { dress: this.product?.id, ...data });
     this.sound = sound;
-    this.product = null;
+    this.product = null; // the catalog entry of the dress whose label is open
     this.checkout = null;
     this.productError = null;
 
@@ -82,14 +82,16 @@ export class LabelPanel {
     this.reset();
   }
 
-  setProduct(data, error) {
-    this.product = data?.product ?? null;
+  // data: GET /api/catalog. The dress on show is set by open().
+  setCatalog(data, error) {
     this.checkout = data?.checkout ?? null;
     this.productError = error ?? null;
     this.dirty = true;
   }
 
   reset() {
+    this.seq = (this.seq ?? 0) + 1; // answers to earlier requests are dropped
+    this.product = null;
     this.state = "sizes";
     this.size = null;
     this.quote = null;
@@ -105,9 +107,20 @@ export class LabelPanel {
     return this.group.visible && (!this.anim || this.anim.dir > 0);
   }
 
-  // from: world pose of the tag. to: world pose beside the garment.
-  open(from, to) {
-    if (this.state === "result" && this.result?.status !== "unknown" && this.result?.status !== "confirmed") this.state = "sizes";
+  // dress: catalog entry. from: world pose of the tag. to: world pose
+  // beside the garment. Another dress's label starts over at its sizes.
+  open(dress, from, to) {
+    if (dress !== this.product) {
+      this.product = dress;
+      this.seq++; // drop answers still on their way for the previous dress
+      this.state = "sizes";
+      this.size = null;
+      this.quote = null;
+      this.result = null;
+      this.soldOut = new Set();
+    } else if (this.state === "result" && this.result?.status !== "unknown" && this.result?.status !== "confirmed") {
+      this.state = "sizes";
+    }
     this.group.visible = true;
     this.anim = { t: 0, dir: 1, from, to };
     this.dirty = true;
@@ -186,14 +199,16 @@ export class LabelPanel {
   }
 
   async requestQuote() {
+    const seq = ++this.seq;
+    const dress = this.product.id;
     this.state = "quoting";
     this.quote = null;
     this.result = null;
     this.busySince = performance.now();
     this.dirty = true;
-    const out = await api.quote(this.size, this.getScenario());
-    this.onEvent("quote_result", { size: this.size, status: out.status, code: out.code, seconds: (performance.now() - this.busySince) / 1000 });
-    if (this.state !== "quoting") return; // reset meanwhile
+    const out = await api.quote(dress, this.size, this.getScenario());
+    this.onEvent("quote_result", { dress, size: this.size, status: out.status, code: out.code, seconds: (performance.now() - this.busySince) / 1000 });
+    if (seq !== this.seq) return; // reset, or another dress, meanwhile
     if (out.status === "quoted") {
       this.quote = out.quote;
       this.state = "review";
@@ -207,13 +222,15 @@ export class LabelPanel {
   }
 
   async placeOrder() {
+    const seq = ++this.seq;
+    const dress = this.product.id;
     this.state = "placing";
     this.busySince = performance.now();
     this.dirty = true;
     const scenario = this.getScenario();
     const out = await api.order(this.quote.id, scenario);
-    this.onEvent("order_result", { size: this.size, status: out.status, code: out.code, scenario, seconds: (performance.now() - this.busySince) / 1000 });
-    if (this.state !== "placing") return;
+    this.onEvent("order_result", { dress, size: this.size, status: out.status, code: out.code, scenario, seconds: (performance.now() - this.busySince) / 1000 });
+    if (seq !== this.seq) return;
     if (out.status === "sold_out") this.soldOut.add(this.size);
     this.result = { ...out, stage: "order" };
     this.state = "result";

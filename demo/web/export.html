@@ -15,10 +15,11 @@
   </head>
   <body>
     <h1>Lens textures</h1>
-    <p>Drawn by <code>js/art.js</code>, the same code the rehearsal uses, around the dress cut-out in <code>textures/</code>. The dress textures themselves come from <code>demo/tools/dress_from_photos.py</code>. Import these into Lens Studio; regenerate after changing the art.</p>
+    <p>Drawn by <code>js/art.js</code>, the same code the rehearsal uses, around each dress's cut-out and wearer in <code>dresses/&lt;id&gt;/</code> (made by <code>demo/tools/dress_from_photos.py</code>). Save them into <code>lens/Textures/&lt;id&gt;/</code> and import into Lens Studio; regenerate after changing the art.</p>
     <main id="out"></main>
     <h2>Print</h2>
     <p>0.9 × 1.2 m at 5 px/mm (~127 dpi). Use the dark-void version for a physical print under an additive display.</p>
+    <label>Dress <select id="print-dress"></select></label>
     <button id="print-void">Render print, dark void</button>
     <button id="print-linen">Render print, linen</button>
     <main id="print"></main>
@@ -27,28 +28,40 @@
     </script>
     <script type="module">
       import { portraitTexture, tagTexture, plaqueTexture } from "./js/art.js";
+      import { loadDressAssets } from "./js/dress.js";
+      import { fetchCatalog } from "./js/api.js";
+
+      // Every texture drawn, for scripted export: [{name, canvas}].
+      window.__exports = [];
 
       function show(where, name, c) {
         const fig = document.createElement("figure");
         const link = document.createElement("a");
         link.textContent = `${name}.png (${c.width}×${c.height})`;
-        link.download = `${name}.png`;
+        link.download = `${name.replace("/", "-")}.png`;
         c.toBlob((blob) => (link.href = URL.createObjectURL(blob)), "image/png");
         fig.append(c, link);
         document.getElementById(where).append(fig);
+        window.__exports.push({ name, canvas: c });
       }
 
-      const dressImage = new Image();
-      dressImage.src = "textures/dress-front.png";
-      await dressImage.decode();
-
-      show("out", "portrait-linen", portraitTexture({ dressImage, patch: "linen" }));
-      show("out", "portrait-void", portraitTexture({ dressImage, patch: "void" }));
+      const { dresses } = await fetchCatalog();
+      const assets = {};
+      for (const dress of dresses) {
+        const a = (assets[dress.id] = await loadDressAssets(dress.id));
+        show("out", `${dress.id}/portrait-linen`, portraitTexture({ assets: a, patch: "linen" }));
+        show("out", `${dress.id}/portrait-void`, portraitTexture({ assets: a, patch: "void" }));
+        show("out", `${dress.id}/plaque`, plaqueTexture(dress));
+        document.getElementById("print-dress").append(new Option(dress.name, dress.id));
+      }
       show("out", "label-tag", tagTexture());
-      show("out", "plaque", plaqueTexture());
+      window.__exportsReady = true;
 
       for (const patch of ["void", "linen"]) {
-        document.getElementById(`print-${patch}`).onclick = () => show("print", `portrait-${patch}-print`, portraitTexture({ dressImage, patch, scale: 5 }));
+        document.getElementById(`print-${patch}`).onclick = () => {
+          const id = document.getElementById("print-dress").value;
+          show("print", `${id}/portrait-${patch}-print`, portraitTexture({ assets: assets[id], patch, scale: 5 }));
+        };
       }
     </script>
   </body>

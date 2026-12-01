@@ -1,6 +1,6 @@
 // Calls the demo backend. The Lens uses the same three calls:
-//   GET  /api/product
-//   POST /api/quote  {size, idempotency_key}
+//   GET  /api/catalog
+//   POST /api/quote  {dress, size, idempotency_key}
 //   POST /api/order  {quote_id, idempotency_key, scenario?}
 
 // One key per attempt; a network retry of the same attempt reuses it.
@@ -37,18 +37,18 @@ const noConnection = {
   message: "No connection to checkout. Nothing was ordered.",
 };
 
-export async function fetchProduct() {
-  const res = await fetch("/api/product");
-  if (!res.ok) throw new Error(`GET /api/product: HTTP ${res.status}`);
+export async function fetchCatalog() {
+  const res = await fetch("/api/catalog");
+  if (!res.ok) throw new Error(`GET /api/catalog: HTTP ${res.status}`);
   return res.json();
 }
 
 // `offline` is a client-side rehearsal scenario: the request never leaves.
-export async function quote(size, scenario) {
+export async function quote(dress, size, scenario) {
   if (scenario === "offline") return noConnection;
   try {
     // Real store drives take about a minute to reach the payment step.
-    return await post("/api/quote", { size, idempotency_key: newKey() }, 5 * 60_000);
+    return await post("/api/quote", { dress, size, idempotency_key: newKey() }, 5 * 60_000);
   } catch {
     return noConnection;
   }

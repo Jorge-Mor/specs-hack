@@ -34,6 +34,21 @@ Copy this entry when you try something. Add the newest session first.
 - Next change
 ```
 
+### 2026-12-01 · A gala of seven dresses
+
+- Environment: browser rehearsal (headless Chrome) plus Lens Studio 5.25.0 Preview. Backend: fixture behind a `localhost.run` SSH tunnel (Cloudflare quick tunnels answered HTTP 429), and one store-mode read.
+- Asked for: "an art gala of dresses, more options, walk through the space and look left and right".
+- Picked six more DVF Belgium dresses with clean front (`_A1`) and back (`_A3`) studio shots and different colours and cuts: Sasha, Apollo, Abigail, Sana Two, Darrius and Nora. One store keeps one checkout path for the live totals.
+- `demo/tools/dress_from_photos.py` now runs over `demo/catalog.json`. What patterned dresses needed:
+  - the hue filter that cleaned up Sofia ate prints, so it now only applies when it would drop little of the garment;
+  - skin the clothing model took for fabric (Apollo's leg in the slit) is found by the wearer's own skin colour and filled;
+  - rows follow a smooth curve down the model instead of each row's middle, which had zigzagged every stripe.
+- Each portrait now paints the actual model around the dress (person segmentation, minus the backdrop), with the apple over the face found by skin colour and the bowler hat above it.
+- Browser: a hall (5 m × 13.5 m) with a red carpet, chandeliers and seven portraits. W A S D and drag-to-look. Pulling one dress sends the previous one home. Ran the whole flow headless: walk, pull Sasha, turn, label (XS and S sold out), order M, walk on, pull Sana Two. No console errors.
+- Store mode read "SASHA DRESS €725.00" from dvfbelgium.com in 46 s.
+- Lens: seven `Exhibit_<id>` objects built with one VirtualScene apply, per-dress materials duplicated with `assetManager.duplicate`. Script inputs on new ScriptComponents are reached as `components.ScriptComponent.<input>`, not by script name. Preview: pulled Sasha, turned her to the label, ordered M, pulled Apollo and Sasha went home.
+- Next: on the glasses, is a 12.5 m hall too long for the room? Maybe shorten the Lens layout.
+
 ### 2026-11-30 · A real dress: DVF Sofia, with the store's own total
 
 - Environment: browser rehearsal plus Lens Studio 5.25.0 Preview. Store mode on the backend, using the key in `~/.config/ophelia/jorge_beta_key`.

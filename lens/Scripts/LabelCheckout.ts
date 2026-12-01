@@ -35,13 +35,19 @@ export class LabelCheckout extends BaseScriptComponent {
   @hint("Rehearsal outcome sent to the backend: '', declined, unknown, sold_out, …")
   scenario: string = "";
 
-  private product: Product | null = null;
+  private catalog: { [id: string]: Product } | null = null;
+  private catalogFailed = false;
+  private product: Product | null = null; // the dress whose label is open
+  private dressId = "";
   private state: State = "sizes";
   private size = "";
   private quote: Quote | null = null;
   private result: Outcome | null = null;
   private resultStage: "quote" | "order" = "quote";
   private soldOut: { [size: string]: boolean } = {};
+  // Bumped by every request and every change of dress, so an answer that
+  // arrives for an earlier one is dropped.
+  private seq = 0;
 
   onAwake() {
     this.createEvent("OnStartEvent").bind(() => {
@@ -49,16 +55,20 @@ export class LabelCheckout extends BaseScriptComponent {
       this.primaryButton.onTriggerEnd.add(() => this.primary());
       this.secondaryButton.onTriggerEnd.add(() => this.secondary());
       this.closeButton.onTriggerEnd.add(() => (this.panel.enabled = false));
-      this.loadProduct();
+      this.panel.enabled = false; // until a label is pinched
+      this.loadCatalog();
     });
   }
 
-  private async loadProduct() {
-    this.product = await this.client.product();
+  private async loadCatalog() {
+    this.catalog = await this.client.catalog();
+    this.catalogFailed = !this.catalog;
+    if (this.dressId && this.catalog) this.product = this.catalog[this.dressId] || null;
     this.render();
   }
 
   reset() {
+    this.seq++;
     this.state = "sizes";
     this.size = "";
     this.quote = null;
@@ -68,10 +78,18 @@ export class LabelCheckout extends BaseScriptComponent {
     this.render();
   }
 
-  // Turns the label over in front of the wearer, where they are looking.
-  // Hand rays struggle with small targets at the garment's ~1.5 m, so the
-  // label comes to ~80 cm where its buttons span several degrees.
-  open(dress: SceneObject, camera: SceneObject) {
+  // Turns the label of dress `dressId` over in front of the wearer, where
+  // they are looking. Hand rays struggle with small targets at the
+  // garment's ~1.5 m, so the label comes to ~80 cm where its buttons span
+  // several degrees. Another dress's label starts over at its sizes.
+  open(dressId: string, dress: SceneObject, camera: SceneObject) {
+    if (dressId !== this.dressId) {
+      this.dressId = dressId;
+      this.product = this.catalog ? this.catalog[dressId] || null : null;
+      this.reset();
+    } else if (this.state === "result" && this.result && this.result.status !== "unknown" && this.result.status !== "confirmed") {
+      this.state = "sizes";
+    }
     const cam = camera.getTransform();
     const camPos = cam.getWorldPosition();
     const look = cam.back; // the camera looks down its local -Z
@@ -83,12 +101,16 @@ export class LabelCheckout extends BaseScriptComponent {
     fwd = fwd.normalize();
     const right = fwd.cross(vec3.up()).normalize();
     const pos = camPos.add(fwd.uniformScale(80)).add(right.uniformScale(12)).add(new vec3(0, -10, 0));
-    if (this.state === "result" && this.result && this.result.status !== "unknown" && this.result.status !== "confirmed") this.state = "sizes";
     this.panel.enabled = true;
     const t = this.panel.getTransform();
     t.setWorldPosition(pos);
     t.setWorldRotation(quat.lookAt(fwd.uniformScale(-1), vec3.up()));
     this.render();
+  }
+
+  // The panel goes away with its dress (it went back into its painting).
+  closeFor(dressId: string) {
+    if (dressId === this.dressId) this.panel.enabled = false;
   }
 
   private async chooseSize(i: number) {
@@ -100,10 +122,11 @@ export class LabelCheckout extends BaseScriptComponent {
   }
 
   private async requestQuote() {
+    const seq = ++this.seq;
     this.state = "quoting";
     this.render();
-    const out = await this.client.quote(this.size);
-    if (this.state !== "quoting") return;
+    const out = await this.client.quote(this.dressId, this.size);
+    if (seq !== this.seq) return;
     if (out.status === "quoted" && out.quote) {
       this.quote = out.quote;
       this.state = "review";
@@ -118,10 +141,11 @@ export class LabelCheckout extends BaseScriptComponent {
 
   private async placeOrder() {
     if (!this.quote) return;
+    const seq = ++this.seq;
     this.state = "placing";
     this.render();
     const out = await this.client.order(this.quote.id, this.scenario);
-    if (this.state !== "placing") return;
+    if (seq !== this.seq) return;
     if (out.status === "sold_out") this.soldOut[this.size] = true;
     this.result = out;
     this.resultStage = "order";
@@ -161,19 +185,20 @@ export class LabelCheckout extends BaseScriptComponent {
   private render() {
     const p = this.product;
     if (!p) {
-      this.titleText.text = "Atelier Rue Bara";
-      this.bodyText.text = "The shop isn't reachable. Check the backend URL.";
+      this.titleText.text = "Diane von Furstenberg";
+      this.bodyText.text = this.catalogFailed ? "The shop isn't reachable. Check the backend URL." : "Loading…";
       this.buttons("", "");
       return;
     }
     // Sizes stay on screen while choosing (sold-out ones say so; chooseSize
     // ignores them) and step aside for the review and result buttons.
     const showSizes = this.state === "sizes" || this.state === "quoting";
-    p.sizes.forEach((s, i) => {
-      if (!this.sizeTexts[i]) return;
+    this.sizeButtons.forEach((b, i) => {
+      const s = p.sizes[i];
+      b.getSceneObject().enabled = showSizes && !!s;
+      if (!s || !this.sizeTexts[i]) return;
       const out = !s.available || this.soldOut[s.label];
       this.sizeTexts[i].text = out ? `${s.label}\nsold out` : s.label === this.size ? `[${s.label}]` : s.label;
-      this.sizeButtons[i].getSceneObject().enabled = showSizes;
     });
 
     const r = this.result;

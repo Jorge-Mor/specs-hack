@@ -6,11 +6,12 @@
 // "Industrial Sketch/Assets/Scripts/Render/MeshFactory.ts" (build, then
 // erase and re-append to update). Runs in SPECS 27 Preview (Lens Studio 5.25.0).
 //
-// Scene setup: put this on the dress SceneObject. Its scale sets the size in
-// cm (75 inside the painting, 100 held). Materials: two-sided with alpha
-// cut-out, on Textures/dress-front-painted.png (the dress as paint),
-// dress-front.png and dress-back.png (the product photos).
-import { vertex, frontUV, backUV, restPeel, Peel, BACK_TOP } from "./DressShape";
+// Scene setup: put this on the dress SceneObject and set dressId to a dress
+// in the catalog (demo/catalog.json). Its scale sets the size in cm.
+// Materials: two-sided with alpha cut-out, on Textures/<id>/painted.png (the
+// dress as paint), front.png and back.png (the product photos).
+import { DressShape, restPeel, Peel } from "./DressShape";
+import { SHAPES } from "./DressShapes";
 
 const NU = 48; // columns per half
 const NV = 96; // rows from the top of the fabric to the hem
@@ -26,6 +27,9 @@ interface Shell {
 
 @component
 export class DressMesh extends BaseScriptComponent {
+  @input
+  @hint("Dress id in the catalog, e.g. sofia")
+  dressId: string = "sofia";
   @input frontMaterial: Material;
   @input backMaterial: Material;
   @input
@@ -37,14 +41,18 @@ export class DressMesh extends BaseScriptComponent {
 
   morph = 0;
   peel: Peel = restPeel();
+  shape: DressShape;
 
   private shells: Shell[] = [];
   private grid: number[] = [];
 
   onAwake() {
+    const data = SHAPES[this.dressId];
+    if (!data) throw new Error(`DressMesh: no shape for "${this.dressId}"; run demo/tools/dress_from_photos.py`);
+    this.shape = new DressShape(data);
     this.shells = [
-      this.makeShell(-Math.PI / 2, frontUV, this.frontMaterial, "dress-front"),
-      this.makeShell(Math.PI / 2, backUV, this.backMaterial, "dress-back"),
+      this.makeShell(-Math.PI / 2, (t, v) => this.shape.frontUV(t, v), this.frontMaterial, "dress-front"),
+      this.makeShell(Math.PI / 2, (t, v) => this.shape.backUV(t, v), this.backMaterial, "dress-back"),
     ];
     this.apply();
   }
@@ -94,7 +102,7 @@ export class DressMesh extends BaseScriptComponent {
     this.shells[0].visual.mainMaterial = this.morph < 0.4 ? this.paintedMaterial : this.frontMaterial;
     if (this.tag) {
       const tmp = [0, 0, 0];
-      vertex(Math.PI, BACK_TOP + 0.012, this.morph, this.peel, tmp);
+      this.shape.vertex(Math.PI, this.shape.BACK_TOP + 0.012, this.morph, this.peel, tmp);
       const t = this.tag.getTransform();
       // Just outside the back's fabric (the back faces -z).
       t.setLocalPosition(new vec3(tmp[0], tmp[1], tmp[2] - 0.006));
@@ -112,7 +120,7 @@ export class DressMesh extends BaseScriptComponent {
     const tmp = [0, 0, 0];
     for (let j = 0; j < rows; j++) {
       for (let i = 0; i < cols; i++) {
-        vertex(s.theta0 + (i / NU) * Math.PI, j / NV, this.morph, this.peel, tmp);
+        this.shape.vertex(s.theta0 + (i / NU) * Math.PI, j / NV, this.morph, this.peel, tmp);
         const k = (j * cols + i) * 3;
         g[k] = tmp[0];
         g[k + 1] = tmp[1];

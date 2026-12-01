@@ -1,7 +1,7 @@
 // Calls the demo backend (demo/ in this repo) from the Lens. Same contract
 // as demo/web/js/api.js:
-//   GET  /api/product
-//   POST /api/quote  {size, idempotency_key}            -> Outcome
+//   GET  /api/catalog                                    -> {dresses, checkout}
+//   POST /api/quote  {dress, size, idempotency_key}      -> Outcome
 //   POST /api/order  {quote_id, idempotency_key, scenario?} -> Outcome
 // Outcome.status is one of quoted | confirmed | sold_out | declined |
 // price_changed | unknown | failed. Only "confirmed" means bought; "unknown"
@@ -23,6 +23,7 @@ export interface Line {
 
 export interface Quote {
   id: string;
+  dress: string;
   size: string;
   lines: Line[];
   subtotal: number;
@@ -58,6 +59,7 @@ export interface Outcome {
 export interface Product {
   id: string;
   name: string;
+  colour: string;
   maker: string;
   store: string;
   description: string;
@@ -88,26 +90,29 @@ export class CheckoutClient extends BaseScriptComponent {
 
   private internetModule: InternetModule = require("LensStudio:InternetModule");
 
-  async product(): Promise<Product | null> {
+  // The dresses on the walls, by id.
+  async catalog(): Promise<{ [id: string]: Product } | null> {
     try {
-      const response = await this.internetModule.fetch(`${this.baseUrl}/api/product`, {
+      const response = await this.internetModule.fetch(`${this.baseUrl}/api/catalog`, {
         method: "GET",
         headers: { "Content-Type": "application/json" },
       });
       if (!response.ok) {
-        print(`CheckoutClient: GET /api/product HTTP ${response.status}`);
+        print(`CheckoutClient: GET /api/catalog HTTP ${response.status}`);
         return null;
       }
       const data = JSON.parse(await response.text());
-      return data.product as Product;
+      const byId: { [id: string]: Product } = {};
+      for (const d of data.dresses as Product[]) byId[d.id] = d;
+      return byId;
     } catch (e) {
-      print(`CheckoutClient: GET /api/product failed: ${e}`);
+      print(`CheckoutClient: GET /api/catalog failed: ${e}`);
       return null;
     }
   }
 
-  quote(size: string): Promise<Outcome> {
-    return this.post("/api/quote", { size: size, idempotency_key: newKey() });
+  quote(dress: string, size: string): Promise<Outcome> {
+    return this.post("/api/quote", { dress: dress, size: size, idempotency_key: newKey() });
   }
 
   async order(quoteId: string, scenario: string = ""): Promise<Outcome> {

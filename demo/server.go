@@ -21,7 +21,7 @@ const quoteTTL = 15 * time.Minute
 var keyPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,100}$`)
 
 type server struct {
-	product  Product
+	catalog  Catalog
 	checkout Checkout
 	web      fs.FS
 	logPath  string
@@ -44,8 +44,8 @@ type quoteState struct {
 	inflight map[string]chan struct{}
 }
 
-func newServer(p Product, c Checkout, web fs.FS, logPath string) *server {
-	return &server{product: p, checkout: c, web: web, logPath: logPath, quotes: map[string]*quoteState{}}
+func newServer(c Catalog, co Checkout, web fs.FS, logPath string) *server {
+	return &server{catalog: c, checkout: co, web: web, logPath: logPath, quotes: map[string]*quoteState{}}
 }
 
 func (s *server) routes() http.Handler {
@@ -53,7 +53,7 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "checkout": s.checkout.Mode()})
 	})
-	mux.HandleFunc("GET /api/product", s.handleProduct)
+	mux.HandleFunc("GET /api/catalog", s.handleCatalog)
 	mux.HandleFunc("POST /api/quote", s.handleQuote)
 	mux.HandleFunc("POST /api/order", s.handleOrder)
 	mux.HandleFunc("POST /api/events", s.handleEvent)
@@ -81,9 +81,9 @@ func decodeBody(r *http.Request, v any) error {
 	return dec.Decode(v)
 }
 
-func (s *server) handleProduct(w http.ResponseWriter, r *http.Request) {
+func (s *server) handleCatalog(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
-		"product": s.product,
+		"dresses": s.catalog.Dresses,
 		"checkout": map[string]any{
 			"mode":      s.checkout.Mode(),
 			"label":     s.checkout.Label(),
@@ -94,18 +94,24 @@ func (s *server) handleProduct(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) handleQuote(w http.ResponseWriter, r *http.Request) {
 	var req struct {
+		Dress          string `json:"dress"`
 		Size           string `json:"size"`
 		IdempotencyKey string `json:"idempotency_key"`
 	}
 	if err := decodeBody(r, &req); err != nil {
-		badRequest(w, "Body must be {size, idempotency_key}.")
+		badRequest(w, "Body must be {dress, size, idempotency_key}.")
 		return
 	}
 	if !keyPattern.MatchString(req.IdempotencyKey) {
 		badRequest(w, "idempotency_key must be 1-101 letters, digits, '.', '_' or '-', starting with a letter or digit.")
 		return
 	}
-	size, ok := s.product.size(req.Size)
+	dress, ok := s.catalog.dress(req.Dress)
+	if !ok {
+		badRequest(w, "Unknown dress.")
+		return
+	}
+	size, ok := dress.size(req.Size)
 	if !ok {
 		badRequest(w, "Unknown size.")
 		return
@@ -114,8 +120,9 @@ func (s *server) handleQuote(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, Outcome{Status: StatusSoldOut, Code: "out_of_stock", Message: "Size " + size.Label + " is sold out."})
 		return
 	}
-	out := s.checkout.Quote(r.Context(), size.Label, req.IdempotencyKey)
+	out := s.checkout.Quote(r.Context(), dress, size.Label, req.IdempotencyKey)
 	if out.Status == StatusQuoted && out.Quote != nil {
+		out.Quote.Dress = dress.ID
 		out.Quote.ID = s.storeQuote(*out.Quote)
 	}
 	writeJSON(w, http.StatusOK, out)

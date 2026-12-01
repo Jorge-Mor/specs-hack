@@ -1,13 +1,15 @@
 # The dress Lens
 
-The Lens is built and runs in Lens Studio 5.25.0, in the **`~/Projects/dress-lens`** project (a copy of Snap's Fetch sample with the Fetch content turned off). The dress is a real one you can buy: **Diane von Furstenberg's Sofia Dress in Signature Red, €615 at DVF Belgium**. It's built from DVF's own front and back product photos (see [demo/README.md](../demo/README.md#the-dress)). On November 30 the whole flow ran in SPECS 27 Preview, driven by Lens Studio's puppet hand:
+The Lens is built and runs in Lens Studio 5.25.0, in the **`~/Projects/dress-lens`** project (a copy of Snap's Fetch sample with the Fetch content turned off). It's a gala of seven real dresses you can buy from **DVF Belgium**, each in its own portrait, hung where the browser rehearsal hangs them: three down each side of a 5 m wide aisle and one at the far end, 12.5 m ahead (see [demo/README.md](../demo/README.md#the-dresses)). Each dress is built from DVF's own front and back product photos. On December 1 the flow ran in SPECS 27 Preview, driven by Lens Studio's puppet hand:
 
-1. Pinch the hem of the painted gown and pull. It tears out of the painting and leaves bare linen behind.
-2. The gown hangs about 1.5 m away, to the left of the painting. Pinch it and sweep sideways to turn it.
+1. Walk up to a portrait (the first pair hangs 2.5 m to either side, 3.4 m ahead). Pinch the hem of the painted dress and pull. It tears out of the painting and leaves bare linen behind.
+2. The dress hangs beside its portrait, on the entrance side, 45 cm out from the wall. Pinch it and sweep sideways to turn it.
 3. When its back first faces you, the sewn-in label is there to find. Pinch it.
-4. The label opens about 80 cm in front of you. M, L and XL say sold out and can't be picked.
-5. Choose S. The total, "SOFIA DRESS €615.00", comes from **dvfbelgium.com's own checkout**, read through Ophelia and served by the backend in store mode. Confirm returns "Ordered (practice) · Nothing was charged".
-6. Pinching the brass plaque puts the dress back in the painting, so you can reset between judges.
+4. The label opens about 80 cm in front of you with that dress's name, price and sizes. Sasha's XS and S say sold out and can't be picked.
+5. Choose M. The total comes from the backend; in store mode it's **dvfbelgium.com's own checkout**, read through Ophelia ("SASHA DRESS €725.00" on December 1). Confirm returns the order.
+6. Pull another dress and the first goes back into its painting. Pinching a portrait's brass plaque puts its dress back, so you can reset between judges.
+
+In Preview, walk with W A S D or move the camera with `MovePreviewCamera`.
 
 The Lens has not run on glasses yet. The scripts in `Scripts/` are the same files the project uses under `Assets/Dress/Scripts/`. Edit them here and copy them over, or edit them in the project and copy them back.
 
@@ -15,34 +17,38 @@ All of this was prepared before the event. At the 09:30 opening on Thursday, ask
 
 | File | What it does |
 | --- | --- |
-| `Scripts/DressShape.ts` | The dress shape, the peel and the flat-to-garment morph. It's a line-for-line port of `demo/web/js/shape.js`. |
-| `Scripts/DressProfile.ts` | The silhouette, generated from the product photos by `demo/tools/dress_from_photos.py` |
-| `Scripts/DressMesh.ts` | Builds both shells of the dress with `MeshBuilder`. The painted texture shows until the dress fills out, then the photos take over. It also places the label. |
-| `Scripts/DressController.ts` | Hem pull, tear-free and flight to `HeldAnchor`, sweep-to-turn, finding the back, plaque reset |
-| `Scripts/LabelCheckout.ts` | The label's size, total, confirm and outcome screens, built from Text plus colliders |
+| `Scripts/DressShape.ts` | A dress's shape, the peel and the flat-to-garment morph. It's a line-for-line port of `demo/web/js/shape.js`. |
+| `Scripts/DressShapes.ts` | Every dress's silhouette, generated from the product photos by `demo/tools/dress_from_photos.py` |
+| `Scripts/DressMesh.ts` | Builds both shells of the dress named by `dressId` with `MeshBuilder`. The painted texture shows until the dress fills out, then the photos take over. It also places the label. |
+| `Scripts/DressController.ts` | One per portrait: hem pull, tear-free and flight to its `HeldAnchor`, sweep-to-turn, finding the back, plaque reset. Only one dress is out at a time. |
+| `Scripts/LabelCheckout.ts` | The label's size, total, confirm and outcome screens for whichever dress's label was pinched, built from Text plus colliders |
 | `Scripts/CheckoutClient.ts` | Calls the demo backend with `InternetModule` |
-| `Textures/` | The dress (`dress-front.png`, `dress-back.png`, `dress-front-painted.png`), cut out of DVF's photos. The portrait (linen and dark-void versions), label and plaque are drawn around it by `demo/web/js/art.js`; regenerate them at `http://localhost:8026/export.html`. |
+| `Textures/<id>/` | Each dress (`front.png`, `back.png`, `painted.png`), cut out of DVF's photos, and its portrait (`portrait-linen.png`, `portrait-void.png`) and plaque, drawn by `demo/web/js/art.js`; regenerate them at `http://localhost:8026/export.html`. `label-tag.png` is shared. |
 
 ## Run it
 
 1. Start the backend in store mode and give it an HTTPS address. The Lens can't call plain `http://localhost`.
    ```sh
-   cd demo && CHECKOUT=store OPHELIA_API_KEY=… go run .     # http://localhost:8026; reads DVF's total for XS and S (~1 min)
+   cd demo && CHECKOUT=store OPHELIA_API_KEY=… go run .     # http://localhost:8026; reads DVF's total for every in-stock size (~25 reads, ~10 min)
    cloudflared tunnel --url http://localhost:8026             # prints https://….trycloudflare.com
    ```
-   Quick-tunnel URLs change on every run. Wait about 20 s before opening the new URL. If you look it up too soon, macOS caches "not found" for several minutes. Then paste the URL into **DressExperience → CheckoutClient → Base Url** and save. The saved project points at the November 30 tunnel, which is gone. Without an Ophelia key, `go run .` serves the offline fixture instead.
+   Quick-tunnel URLs change on every run. Wait about 20 s before opening the new URL. If you look it up too soon, macOS caches "not found" for several minutes. Cloudflare also rate-limits quick tunnels (HTTP 429); `ssh -R 80:localhost:8026 nokey@localhost.run` gives an HTTPS URL too. Paste the URL into **DressExperience → CheckoutClient → Base Url** and save. The saved project points at the December 1 tunnel, which is gone. Without an Ophelia key, `go run .` serves the offline fixture instead.
 2. Open `~/Projects/dress-lens/DressLens.esproj`. Preview is already set to SPECS 27 · Interactive. Mouse hover and click stand in for the hand ray.
-3. **Reset:** pinch the plaque under the painting.
+3. **Reset:** pinch the plaque under a painting.
 
 ## What's in the scene
 
 | Object | Role |
 | --- | --- |
-| `Portrait` | 90 × 120 cm canvas (`Painting.mat` → `portrait-linen.png`), gold frame and plaque, 2 m ahead. `PlaqueReset` is the plaque's hit box. |
-| `PaintingAnchor` / `HeldAnchor` | Empty objects that set where the dress sits in the painting (scale 75: the gown is 75 cm tall there) and where it hangs once pulled (scale 100, 50 cm left of centre and 1.5 m away). Move them to restage. |
-| `Dress` | `DressMesh` builds `dress-front` and `dress-back` at runtime with unlit, two-sided `AlphaTest` materials (`DressPainted`, `DressPhotoFront`, `DressPhotoBack`). The photo already has its studio light, so unlit keeps the real colour. Its children: `HemHit` (pull target), `GrabVolume` (turn target, skirt only, so it doesn't cover the label), and `LabelTag` with `TagQuad` and `TagHit`. |
-| `LabelPanel` | Background, title, body, `Size0…4`, `Primary`, `Secondary`, `Close`. Hidden until the label is pinched, then placed where the wearer is looking. |
-| `DressExperience` | `CheckoutClient`, `LabelCheckout` and `DressController`, all wired |
+| `Gallery` | Seven `Exhibit_<id>` objects, one per dress, placed and turned to face the aisle. Exhibit-local coordinates put the painting's centre at the origin. |
+| `Exhibit_<id>` | `DressController`, wired to its own children, the shared `LabelCheckout` and the camera. |
+| `Portrait_<id>` | 90 × 120 cm canvas (`Materials/<id>/Portrait.mat` → `portrait-linen.png`), gold frame and plaque (`Plaque.mat`). `PlaqueReset_<id>` is the plaque's hit box. |
+| `PaintingAnchor_<id>` / `HeldAnchor_<id>` | Empty objects that set where the dress sits in the painting (scale = its height there in cm: every wearer is painted 90 cm tall, so a knee-length dress is smaller than a gown) and where it hangs once pulled (4/3 of that, 72 cm to the side and 45 cm out). |
+| `Dress_<id>` | `DressMesh` (`dressId`) builds `dress-front` and `dress-back` at runtime with unlit, two-sided `AlphaTest` materials (`Materials/<id>/Painted`, `Front`, `Back`). The photo already has its studio light, so unlit keeps the real colour. Its children: `HemHit_<id>` (pull target), `GrabVolume_<id>` (turn target, skirt only, so it doesn't cover the label), and `LabelTag_<id>` with `TagQuad_<id>` and `TagHit_<id>`. Collider sizes follow each dress's silhouette. |
+| `LabelPanel` | Background, title, body, `Size0…4`, `Primary`, `Secondary`, `Close`. Hidden until a label is pinched, then placed where the wearer is looking. Size buttons a dress doesn't have are hidden. |
+| `DressExperience` | `CheckoutClient` and `LabelCheckout` |
+
+To add a dress: add it to `demo/catalog.json`, run the tool and the export page, copy `lens/Textures/<id>/` and `Scripts/DressShapes.ts` into the project, duplicate an exhibit's materials under `Materials/<id>/` and point them at the new textures, then build an `Exhibit_<id>` like the others (the browser's `SLOTS` in `demo/web/js/gallery.js` has the wall positions; Lens coordinates are those minus the start, (0, 1.6, 1.0) m, in cm).
 
 ## Learned building it
 
@@ -58,7 +64,7 @@ All of this was prepared before the event. At the 09:30 opening on Thursday, ask
 - **Pulling the hem:** does it feel connected? On device the pull follows `startPoint` and in the editor `planecastPoint`, as in Snap's pinch-pull recipe. If the pull feels detached, try `targetHitInfo.hit.position`.
 - **Turning:** is `turnGain` right for a real hand? A 20 cm sweep at arm's length should turn the dress about 90°.
 - **The label:** can you read it, and hit its buttons, in the room's light?
-- **Fit:** does the garment fit the field of view at `HeldAnchor`?
+- **Fit:** does a held gown fit the field of view from the aisle? The far portrait is 12.5 m away: is the hall too long for the room you're in?
 
 ## The backend from the glasses
 
@@ -78,4 +84,4 @@ With the project open in Lens Studio, run `claude` in `~/Projects/dress-lens`, t
 /reload-plugins
 ```
 
-`/mcp` should list `lens-studio`. The server listens on `localhost:50040`, and Lens Studio writes the connection details to `.mcp.json` in the project. A useful first prompt: *"Run the dress flow in SPECS 27 Preview with PreviewInteractTool: pull HemHit 40 cm toward me, sweep GrabVolume until TagHit is enabled, pinch TagHit, pick size S, confirm, then pinch PlaqueReset. Capture the Preview panel at each step."*
+`/mcp` should list `lens-studio`. The server listens on `localhost:50040`, and Lens Studio writes the connection details to `.mcp.json` in the project. A useful first prompt: *"Run the dress flow in SPECS 27 Preview with PreviewInteractTool: move the camera to (-60, 0, -340) looking at Exhibit_sasha, pull HemHit_sasha 30 cm toward me, sweep GrabVolume_sasha until TagHit_sasha is enabled, pinch TagHit_sasha, pick size M, confirm, then pinch PlaqueReset_sasha. Capture the Preview panel at each step."*

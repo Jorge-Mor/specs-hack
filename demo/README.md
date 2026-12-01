@@ -1,6 +1,6 @@
 # Browser rehearsal and checkout backend
 
-This is the dress interaction from the [README](../README.md), running in a browser, plus the small backend the Lens will call. The mouse stands in for the pinch ray: press, drag, release.
+This is the dress interaction from the [README](../README.md), running in a browser, plus the small backend the Lens will call: a gala of seven real dresses, each in its own portrait. The mouse stands in for the pinch ray: press, drag, release.
 
 ```sh
 cd demo
@@ -9,37 +9,54 @@ go run .            # http://localhost:8026, offline fixture checkout
 
 Go 1.24 or newer is required, with no other dependencies. Three.js is vendored under `web/vendor/`, so the demo works without a network.
 
-## The dress
+## The gala
 
-**Diane von Furstenberg, Sofia Dress, Signature Red: €615 from [DVF Belgium](https://dvfbelgium.com/en/products/sofia-dress-1)**, the official DVF store with its boutique at Rue du Grand Cerf in Brussels. On November 30, XS and S were in stock and M, L and XL were sold out. `product.json` holds what the label shows.
+A hall with a red carpet, three portraits down each wall and one at the far end. Walk with **W A S D** or the arrow keys (**←/→** or **Q/E** turn), and drag empty space to look around. Any portrait within about 5 m can be pinched. One dress is out of its painting at a time: pulling another sends the first one flying home.
 
-The 3D garment is built from DVF's own front and back product photos. `tools/dress_from_photos.py` cuts the dress out of each photo with a clothing segmentation model and straightens it. It then writes the textures to `web/textures/` and `lens/Textures/`, and the silhouette to `web/js/dress-profile.js` and `lens/Scripts/DressProfile.ts`. To swap in another dress, edit `product.json` and run:
+## The dresses
+
+Seven dresses from [DVF Belgium](https://dvfbelgium.com/en/collections/all-dresses), the official Diane von Furstenberg store with its boutique at Rue du Grand Cerf in Brussels. Stock as of November 30:
+
+| Portrait | Dress | Price | In stock |
+| --- | --- | --- | --- |
+| Far wall | Sofia, Signature Red (ruffled gown) | €615 | XS, S |
+| Left, first | Sasha, Plum (V-neck gown, sheer sleeves) | €725 | M, L, XL |
+| Right, first | Apollo, Cera Flower Brine (floral maxi, slit) | €975 | XS, S, M |
+| Left, second | Abigail Maxi Wrap, Chain Link (the wrap) | €885 | XS–XL |
+| Right, second | Sana Two, Paglia Stripe Oxide (striped wrap) | €540 | XS–XL |
+| Left, third | Darrius Long Sleeve, Serpente Pink (knee length) | €450 | XS–XL |
+| Right, third | Nora, Tavern Stripe Green (sleeveless, scarf) | €790 | XS, S |
+
+`catalog.json` holds what each label shows, in wall order: one entry per dress, with a short `id` slug (`^[a-z0-9-]+$`), its colour, store page `url` and front and back product `photos`. The hall has seven walls; `web/js/gallery.js` sets where they are.
+
+Each 3D garment is built from its own front and back product photos. `tools/dress_from_photos.py` cuts the dress out of each photo with a clothing segmentation model, removes skin the model took for fabric (a leg in a slit), and straightens it along the model's lean. It also keeps the model around the dress (hair, arms, legs, shoes) as paint for the portrait, and finds the face, which the portrait covers with Magritte's apple and bowler hat. It writes `web/dresses/<id>/` (`front.png`, `back.png`, `painted.png`, `figure.png`, `shape.json`), copies the dress textures to `lens/Textures/<id>/`, and regenerates `lens/Scripts/DressShapes.ts`. To add or swap a dress, edit `catalog.json` and run:
 
 ```sh
 python3 -m venv .venv && .venv/bin/pip install -r demo/tools/requirements.txt
-.venv/bin/python demo/tools/dress_from_photos.py FRONT_PHOTO_URL BACK_PHOTO_URL
+.venv/bin/python demo/tools/dress_from_photos.py            # every dress
+.venv/bin/python demo/tools/dress_from_photos.py nora       # just one
 ```
 
-Then open `http://localhost:8026/export.html` to redraw the portrait around the new silhouette. The photos must show the dress straight on from the front and straight on from behind, ideally from the same studio set-up.
+Then open `http://localhost:8026/export.html` to redraw the Lens portraits and plaques. The photos must show the dress straight on from the front and straight on from behind, ideally from the same studio set-up (DVF's `_A1` and `_A3` shots).
 
 ## What happens
 
-1. **Pull the hem.** Hovering lights the hem. Dragging curls the painted gown off the canvas while its top stays glued. Let go early and it settles back. Pull about 20 cm and it tears free, leaving bare linen and the underdrawing ("Ceci n'est pas une robe.") where it was.
-2. **The garment.** It flies out beside the painting and fills out into the real dress, built from DVF's product photos. The painting was its front view, so the painted gown and the garment share every vertex.
-3. **The back.** Drag the dress to turn it. Nothing on screen mentions the back. The first time it faces you, a chime plays and the sewn-in label starts to breathe. The back's ruffles wind the other way.
-4. **The label.** Pinch it and it turns over beside the dress. Choose a size and the server gets the store's total. Review the lines and the total, then press **Confirm**. That press is the only thing that places an order.
+1. **Pull the hem.** Hovering lights the hem. Dragging curls the painted dress off the canvas while its top stays glued. Let go early and it settles back. Pull about 20 cm and it tears free, leaving bare linen and the underdrawing ("Ceci n'est pas une robe.") where it was.
+2. **The garment.** It flies out beside its painting, on the side you stand, faces you and fills out into the real dress, built from DVF's product photos. The painting was its front view, so the painted dress and the garment share every vertex.
+3. **The back.** Drag the dress to turn it, or walk around it. Nothing on screen mentions the back. The first time it faces you, a chime plays and the sewn-in label starts to breathe.
+4. **The label.** Pinch it and it turns over where you're looking. Choose a size and the server gets the store's total. Review the lines and the total, then press **Confirm**. That press is the only thing that places an order.
 
-**Reset** (or `R`) puts the dress back in the painting.
+**Reset** (or `R`) puts every dress back and you at the entrance.
 
 ## Checkout modes
 
 | Mode | Command | Total from | Order placed on |
 | --- | --- | --- | --- |
-| Fixture (default) | `go run .` | `product.json` (offline) | Nowhere; offline fixture |
-| Store | `CHECKOUT=store OPHELIA_API_KEY=… go run .` | **dvfbelgium.com's own checkout**, via an Ophelia v3 `begin` | Ophelia's practice shop: nothing bought or charged |
+| Fixture (default) | `go run .` | `catalog.json` (offline) | Nowhere; offline fixture |
+| Store | `CHECKOUT=store OPHELIA_API_KEY=… go run .` | **Each dress's own page on dvfbelgium.com**, via an Ophelia v3 `begin` on its checkout | Ophelia's practice shop: nothing bought or charged |
 | Ophelia practice | `CHECKOUT=practice OPHELIA_API_KEY=… go run .` | Practice shop (its *Practice Day Pack* stands in) | Practice shop |
 
-**Store mode** is the one to demo. Ophelia's browser walks DVF's checkout as far as the payment page and reads the total ("Pay now €615.00"), then stops. It types only a name and the venue's address, no email, phone or card. One read takes about 50 s, so the server reads every in-stock size at start-up and again every `STORE_QUOTE_REFRESH` (default `30m`). It serves each total for `STORE_QUOTE_TTL` (default `45m`), and the label says how long ago it was read. Each read is one real drive on your Ophelia account. The **Confirm** press goes to the practice shop, and the label says "Ordered (practice) … Nothing was charged".
+**Store mode** is the one to demo. For each dress, Ophelia's browser opens its `url` from `catalog.json`, walks DVF's checkout as far as the payment page and reads the total ("Pay now €725.00"), then stops. Every dress needs a `url` in this mode, or the server won't start. It types only a name and the venue's address, no email, phone or card. One read takes about 50 s, so the server reads every in-stock size of every dress at start-up, two at a time, and again every `STORE_QUOTE_REFRESH` (default `30m`). With the seven dresses that is 25 reads at start-up and 25 more per refresh, each one a real drive on your Ophelia account: use `STORE_WARM=none` while developing, which reads a total only when a wearer picks a size (default `all`), and start with `all` shortly before the demo. It serves each total for `STORE_QUOTE_TTL` (default `45m`), and the label says how long ago it was read. The **Confirm** press goes to the practice shop, and the label says "Ordered (practice) … Nothing was charged".
 
 The server can't order on a real store at all: the order URL is hard-wired to `opheliapractice.com`, and a test checks this. A real purchase needs a deliberate code change, because a v3 `commit` buys for real and v3 can't cancel it.
 
@@ -74,10 +91,12 @@ The server enforces the dangerous part as well. After an order comes back `unkno
 ## API (what the Lens calls)
 
 ```text
-GET  /api/product                                   → {product, checkout: {mode, label, scenarios}}
-POST /api/quote  {size, idempotency_key}            → Outcome (status "quoted" carries quote.id)
+GET  /api/catalog                                   → {dresses: [...], checkout: {mode, label, scenarios}}
+POST /api/quote  {dress, size, idempotency_key}     → Outcome (status "quoted" carries quote.id and quote.dress)
 POST /api/order  {quote_id, idempotency_key, scenario?} → Outcome
 ```
+
+`dress` is a dress `id` from the catalog; an unknown one is a 400.
 
 `Outcome.status` is `quoted | confirmed | sold_out | declined | price_changed | unknown | failed`, plus `code`, `message` and `retryable`. Only `confirmed` means ordered, and `order.practice: true` means nothing was charged. `unknown` means an order may exist: show the message and don't retry. A quote from a real store carries `store_host` and `store_checked_at`. Send one idempotency key per attempt, and reuse it only to retry the same attempt after a network error. Quotes expire after 15 minutes.
 
@@ -86,12 +105,13 @@ POST /api/order  {quote_id, idempotency_key, scenario?} → Outcome
 | Path | What |
 | --- | --- |
 | `main.go`, `server.go` | Config, routes, the quote store and order replay, the rehearsal log |
-| `checkout.go` | Outcome types and the offline fixture |
-| `ophelia.go` | Ophelia v3 client: store quotes (cached, one drive per size at a time), practice orders, and the mapping from its answers to outcomes ([docs](https://www.opheliaos.com/docs.md) §36–§44) |
-| `checkout_test.go` | The edges that matter: never retry `unknown`, never send a sold-out size, replay by key, one store drive per size, never order on a real store |
-| `product.json` | The dress the label shows |
-| `tools/dress_from_photos.py` | Product photos → dress textures and silhouette |
-| `web/js/shape.js`, `dress-profile.js` | Dress geometry, the source of `lens/Scripts/DressShape.ts` and `DressProfile.ts` |
-| `web/js/art.js` | Procedural portrait (drawn around the dress cut-out), label and plaque. `web/export.html` saves them as PNGs. |
-| `web/js/main.js`, `dress.js`, `label.js` | Scene and interaction, the dress mesh, and the label checkout |
-| `web/textures/` | The dress cut out of DVF's product photos |
+| `checkout.go` | The catalog and its validation, outcome types, and the offline fixture |
+| `ophelia.go` | Ophelia v3 client: store quotes (cached, one drive per dress and size at a time), practice orders, and the mapping from its answers to outcomes ([docs](https://www.opheliaos.com/docs.md) §36–§44) |
+| `checkout_test.go` | The edges that matter: never retry `unknown`, never send a sold-out size, replay by key, one store drive per dress and size, never order on a real store |
+| `catalog.json` | The dresses in the gallery and what each label shows |
+| `tools/dress_from_photos.py` | Product photos → dress textures, silhouette, and the painted wearer for each portrait |
+| `web/js/shape.js` | Dress geometry from a `shape.json`, the source of `lens/Scripts/DressShape.ts` |
+| `web/js/art.js` | Procedural portraits (the painted wearer and the dress cut-out), label and plaques. `web/export.html` saves them as PNGs. |
+| `web/js/gallery.js`, `walk.js` | The hall and its wall slots, and walking and looking around |
+| `web/js/main.js`, `dress.js`, `label.js` | Exhibits and interaction, the dress mesh, and the label checkout |
+| `web/dresses/<id>/` | Each dress cut out of DVF's product photos, its painted wearer and `shape.json` |

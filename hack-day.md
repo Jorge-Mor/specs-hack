@@ -15,8 +15,8 @@ Building starts **Thursday 10 December at 11:00**, when the glasses are checked 
 | ~~Install Lens Studio and git-lfs, build the scene~~ Done November 29 (`~/Projects/dress-lens`). Connect CLAD in Claude Code ([steps](lens/README.md#working-on-it-with-clad)) | `/mcp` lists `lens-studio` and the agent changes something visible in Preview |
 | Run three people through the browser rehearsal with one sentence: "Pull the dress out of the painting." | The rehearsal log shows how many saw the back **on their own** |
 | Decide between a virtual painting and a physical print | If you choose the print: render `portrait-void-print` from `/export.html` and print it at 90 × 120 cm, on a backing that stays flat |
-| ~~Choose the real dress~~ Done November 30: DVF Sofia, Signature Red, €615 at DVF Belgium (Brussels boutique). Check before Thursday that it's still listed and XS/S are in stock. If it sells out, rerun `demo/tools/dress_from_photos.py` on another product. | `demo/product.json` matches the live product page |
-| Pick the HTTPS route for the backend (tunnel, host or Snap Cloud) | A phone on mobile data can open `https://…/api/product` |
+| ~~Choose the real dress~~ Done: seven DVF Belgium dresses (November 30–December 1), Sofia, Sasha, Apollo, Abigail, Sana Two, Darrius and Nora, €450–€975. Check before Thursday that they're still listed and in stock. If one sells out, swap it in `demo/catalog.json` and rerun `demo/tools/dress_from_photos.py <id>`. | `demo/catalog.json` matches the live product pages |
+| Pick the HTTPS route for the backend (tunnel, host or Snap Cloud) | A phone on mobile data can open `https://…/api/catalog` |
 | Get an `oph_test_` key for the team's project | Practice orders work with it. Test keys share three free confirmed bookings across *real* sites, and the practice shop doesn't count toward them. |
 
 ## Ask at the 09:30 opening

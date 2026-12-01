@@ -10,6 +10,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -48,11 +49,16 @@ type CustomerAddress struct {
 }
 
 type opheliaConfig struct {
-	BaseURL  string
-	APIKey   string
-	QuoteURL string // product page the total is read from: the practice shop or a real store
-	OrderURL string // product page orders are placed on: always the practice shop
-	Timing   string // practice shop pacing: live, fast or instant
+	BaseURL string
+	APIKey  string
+	// Store mode reads each dress's total off its own product page
+	// (Product.URL) on the real store. Otherwise every dress is quoted with
+	// the practice item at QuoteURL.
+	Store    bool
+	Dresses  []Product // store mode: the catalog, warmed by Warm
+	QuoteURL string    // practice mode: practice item the total is read from
+	OrderURL string    // product page orders are placed on: always the practice shop
+	Timing   string    // practice shop pacing: live, fast or instant
 	Customer Customer
 	// Store quotes take about a minute, so they are kept for QuoteTTL and,
 	// with Refresh set, read again in the background before they expire.
@@ -60,16 +66,24 @@ type opheliaConfig struct {
 	Refresh  time.Duration
 }
 
+// warmDrives caps the store drives Warm runs at once.
+const warmDrives = 2
+
 type opheliaCheckout struct {
 	opheliaConfig
-	storeHost string // set when quotes come from a real store
-	client    *http.Client
-	poll      time.Duration
-	pollFor   time.Duration
+	storeHosts string // store mode: the stores the dresses are read from
+	client     *http.Client
+	poll       time.Duration
+	pollFor    time.Duration
 
 	mu       sync.Mutex
-	cache    map[string]cachedQuote
-	inflight map[string]chan struct{}
+	cache    map[quoteKey]cachedQuote
+	inflight map[quoteKey]chan struct{}
+}
+
+// quoteKey identifies one store read: dresses share sizes but not totals.
+type quoteKey struct {
+	dress, size string
 }
 
 type cachedQuote struct {
@@ -77,17 +91,40 @@ type cachedQuote struct {
 	at  time.Time
 }
 
+// storePage returns the host of the product page a dress is quoted on in
+// store mode.
+func storePage(p Product) (string, error) {
+	u, err := url.Parse(p.URL)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" {
+		return "", fmt.Errorf("dress %q needs an https url for CHECKOUT=store, got %q", p.ID, p.URL)
+	}
+	return u.Hostname(), nil
+}
+
 func newOpheliaCheckout(cfg opheliaConfig) (*opheliaCheckout, error) {
 	if cfg.APIKey == "" {
 		return nil, errors.New("this checkout needs OPHELIA_API_KEY")
 	}
-	quote, err := url.Parse(cfg.QuoteURL)
-	if err != nil || quote.Scheme != "https" {
-		return nil, fmt.Errorf("quote URL must be an https URL, got %q", cfg.QuoteURL)
-	}
 	order, err := url.Parse(cfg.OrderURL)
 	if err != nil || order.Scheme != "https" || order.Hostname() != practiceHost {
 		return nil, fmt.Errorf("order URL %q must be on %s: this demo never orders on a real store", cfg.OrderURL, practiceHost)
+	}
+	var hosts []string
+	if cfg.Store {
+		for _, p := range cfg.Dresses {
+			host, err := storePage(p)
+			if err != nil {
+				return nil, err
+			}
+			if !slices.Contains(hosts, host) {
+				hosts = append(hosts, host)
+			}
+		}
+	} else {
+		quote, err := url.Parse(cfg.QuoteURL)
+		if err != nil || quote.Scheme != "https" || quote.Hostname() != practiceHost {
+			return nil, fmt.Errorf("practice quote URL must be an https URL on %s, got %q; a real store is CHECKOUT=store", practiceHost, cfg.QuoteURL)
+		}
 	}
 	switch cfg.Timing {
 	case "live", "fast", "instant":
@@ -95,32 +132,29 @@ func newOpheliaCheckout(cfg opheliaConfig) (*opheliaCheckout, error) {
 		return nil, fmt.Errorf("OPHELIA_PRACTICE_TIMING must be live, fast or instant, got %q", cfg.Timing)
 	}
 	cfg.BaseURL = strings.TrimRight(cfg.BaseURL, "/")
-	o := &opheliaCheckout{
+	return &opheliaCheckout{
 		opheliaConfig: cfg,
+		storeHosts:    strings.Join(hosts, ", "),
 		// A completing practice booking takes ~75 s at live timing and up to
 		// 220 s under the slow scenario; a real store's checkout ~50 s.
 		client:   &http.Client{Timeout: 5 * time.Minute},
 		poll:     3 * time.Second,
 		pollFor:  5 * time.Minute,
-		cache:    map[string]cachedQuote{},
-		inflight: map[string]chan struct{}{},
-	}
-	if quote.Hostname() != practiceHost {
-		o.storeHost = quote.Hostname()
-	}
-	return o, nil
+		cache:    map[quoteKey]cachedQuote{},
+		inflight: map[quoteKey]chan struct{}{},
+	}, nil
 }
 
 func (o *opheliaCheckout) Mode() string {
-	if o.storeHost != "" {
+	if o.Store {
 		return "store"
 	}
 	return "practice"
 }
 
 func (o *opheliaCheckout) Label() string {
-	if o.storeHost != "" {
-		return "Total from " + o.storeHost + " · practice order, nothing charged"
+	if o.Store {
+		return "Total from " + o.storeHosts + " · practice order, nothing charged"
 	}
 	return "Ophelia v3 · practice shop"
 }
@@ -331,28 +365,29 @@ func failedOutcome(httpStatus int, code, text string) Outcome {
 	return Outcome{Status: StatusFailed, Code: code, Retryable: retryable, Message: msg}
 }
 
-// Quote reads the total the store's own checkout shows for one item in this
+// Quote reads the total the store's own checkout shows for one dress in this
 // size, stopping at the payment step (`begin`): nothing is bought.
-func (o *opheliaCheckout) Quote(ctx context.Context, size, idempotencyKey string) Outcome {
-	if o.storeHost == "" {
-		return o.readQuote(ctx, size, "specs-q-"+idempotencyKey)
+func (o *opheliaCheckout) Quote(ctx context.Context, p Product, size, idempotencyKey string) Outcome {
+	if !o.Store {
+		return o.readQuote(ctx, o.QuoteURL, size, "specs-q-"+idempotencyKey)
 	}
-	return o.cachedQuote(ctx, size)
+	return o.cachedQuote(ctx, p, size)
 }
 
 // cachedQuote serves a store total read within QuoteTTL, or reads it now.
-// Concurrent requests for one size share a single drive.
-func (o *opheliaCheckout) cachedQuote(ctx context.Context, size string) Outcome {
+// Concurrent requests for one dress and size share a single drive.
+func (o *opheliaCheckout) cachedQuote(ctx context.Context, p Product, size string) Outcome {
+	key := quoteKey{p.ID, size}
 	for {
 		o.mu.Lock()
-		if c, ok := o.cache[size]; ok && time.Since(c.at) < o.QuoteTTL {
+		if c, ok := o.cache[key]; ok && time.Since(c.at) < o.QuoteTTL {
 			o.mu.Unlock()
 			return c.out.copy()
 		}
-		wait, busy := o.inflight[size]
+		wait, busy := o.inflight[key]
 		o.mu.Unlock()
 		if !busy {
-			if out, ran := o.fetch(ctx, size); ran {
+			if out, ran := o.fetch(ctx, p, size); ran {
 				return out
 			}
 			continue // another request started a drive first: wait for it
@@ -366,42 +401,73 @@ func (o *opheliaCheckout) cachedQuote(ctx context.Context, size string) Outcome 
 	}
 }
 
-// fetch reads the store total for size and caches it, unless a drive for
-// that size is already running (ran is false). The older cached total keeps
-// being served meanwhile.
-func (o *opheliaCheckout) fetch(ctx context.Context, size string) (out Outcome, ran bool) {
+// fetch reads the store total for dress p in size and caches it, unless a
+// drive for that dress and size is already running (ran is false). The older
+// cached total keeps being served meanwhile.
+func (o *opheliaCheckout) fetch(ctx context.Context, p Product, size string) (out Outcome, ran bool) {
+	key := quoteKey{p.ID, size}
 	o.mu.Lock()
-	if _, busy := o.inflight[size]; busy {
+	if _, busy := o.inflight[key]; busy {
 		o.mu.Unlock()
 		return Outcome{}, false
 	}
 	done := make(chan struct{})
-	o.inflight[size] = done
+	o.inflight[key] = done
 	o.mu.Unlock()
 	// The drive warms the cache for everyone, so it outlives this request.
-	out = o.readQuote(context.WithoutCancel(ctx), size, fmt.Sprintf("specs-sq-%s-%d", size, time.Now().UnixNano()))
+	out = o.readQuote(context.WithoutCancel(ctx), p.URL, size, fmt.Sprintf("specs-sq-%s-%s-%d", p.ID, size, time.Now().UnixNano()))
 	o.mu.Lock()
 	if out.Status == StatusQuoted || out.Status == StatusSoldOut {
-		o.cache[size] = cachedQuote{out: out.copy(), at: time.Now()}
+		o.cache[key] = cachedQuote{out: out.copy(), at: time.Now()}
 	}
-	delete(o.inflight, size)
+	delete(o.inflight, key)
 	close(done)
 	o.mu.Unlock()
 	return out, true
 }
 
-// Warm reads the store total for each size now and, with Refresh set, again
-// every Refresh, so a wearer choosing a size doesn't wait a minute for it.
-func (o *opheliaCheckout) Warm(ctx context.Context, sizes []string) {
-	if o.storeHost == "" || len(sizes) == 0 {
+// Warm reads the store total for every available size of every dress now,
+// at most warmDrives at a time, and, with Refresh set, again every Refresh,
+// so a wearer choosing a size doesn't wait a minute for it.
+func (o *opheliaCheckout) Warm(ctx context.Context) {
+	if !o.Store {
+		return
+	}
+	type item struct {
+		dress Product
+		size  string
+	}
+	var items []item
+	for _, p := range o.Dresses {
+		for _, s := range p.Sizes {
+			if s.Available {
+				items = append(items, item{p, s.Label})
+			}
+		}
+	}
+	if len(items) == 0 {
 		return
 	}
 	for {
-		for _, s := range sizes {
-			if out, ran := o.fetch(ctx, s); ran {
-				log.Printf("store quote %s %s: %s %s", o.storeHost, s, out.Status, quoteSummary(out))
+		slots := make(chan struct{}, warmDrives)
+		var wg sync.WaitGroup
+		for _, it := range items {
+			select {
+			case slots <- struct{}{}:
+			case <-ctx.Done():
+				wg.Wait()
+				return
 			}
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				defer func() { <-slots }()
+				if out, ran := o.fetch(ctx, it.dress, it.size); ran {
+					log.Printf("store quote %s %s: %s %s", it.dress.ID, it.size, out.Status, quoteSummary(out))
+				}
+			}()
 		}
+		wg.Wait()
 		if o.Refresh <= 0 {
 			return
 		}
@@ -429,14 +495,15 @@ func (out Outcome) copy() Outcome {
 	return out
 }
 
-func (o *opheliaCheckout) readQuote(ctx context.Context, size, key string) Outcome {
+// readQuote rehearses the checkout of the product page at pageURL in size.
+func (o *opheliaCheckout) readQuote(ctx context.Context, pageURL, size, key string) Outcome {
 	body := map[string]any{
-		"url":             o.QuoteURL,
+		"url":             pageURL,
 		"idempotency_key": key,
 		"quantity":        1,
 		"selections":      map[string]string{"size": size},
 	}
-	if o.storeHost == "" {
+	if !o.Store {
 		body["customer"] = o.Customer
 		body["authorize"] = map[string]any{"max_commitment": "begin", "fill_identity": true}
 	} else {
@@ -451,8 +518,10 @@ func (o *opheliaCheckout) readQuote(ctx context.Context, size, key string) Outco
 		return Outcome{Status: StatusFailed, Code: "transport", Retryable: true, Message: "Couldn't reach the checkout service. Nothing was ordered."}
 	}
 	out := mapQuote(status, r, size)
-	if out.Quote != nil && o.storeHost != "" {
-		out.Quote.StoreHost = o.storeHost
+	if out.Quote != nil && o.Store {
+		if u, err := url.Parse(pageURL); err == nil {
+			out.Quote.StoreHost = u.Hostname()
+		}
 		out.Quote.StoreCheckedAt = time.Now().UTC().Format(time.RFC3339)
 	}
 	return out
@@ -484,7 +553,7 @@ func (o *opheliaCheckout) Place(ctx context.Context, q Quote, idempotencyKey, sc
 			"country": c.Address.Country,
 		},
 	}
-	if o.storeHost == "" {
+	if !o.Store {
 		// The ceiling is the total the wearer reviewed, so a higher store
 		// total is refused before the order button (409 over_max_total).
 		body["authorize"] = map[string]any{"fill_identity": true, "max_total": q.Total, "currency": q.Currency}
@@ -515,7 +584,7 @@ func (o *opheliaCheckout) Place(ctx context.Context, q Quote, idempotencyKey, sc
 		}
 	}
 	out := mapOrder(status, r)
-	if o.storeHost != "" && out.Order != nil {
+	if o.Store && out.Order != nil {
 		out.Order.Practice = true
 		out.Order.Total = q.Total
 		out.Order.Currency = q.Currency

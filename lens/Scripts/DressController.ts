@@ -76,7 +76,7 @@ export class DressController extends BaseScriptComponent {
       this.grab.onTriggerEnd.add(() => (this.turnStart = null));
       this.grab.onTriggerCanceled.add(() => (this.turnStart = null));
       this.tagInteractable.onTriggerEnd.add(() => {
-        if (this.mode === "held" && this.discovered) this.label.open(this.dress.getSceneObject(), this.camera);
+        if (this.mode === "held" && this.discovered) this.label.open(this.dress.dressId, this.dress.getSceneObject(), this.camera);
       });
       this.resetButton.onTriggerEnd.add(() => this.reset());
       this.reset();
@@ -84,7 +84,11 @@ export class DressController extends BaseScriptComponent {
     this.createEvent("UpdateEvent").bind(() => this.onUpdate(getDeltaTime()));
   }
 
+  // The one dress off its canvas; pulling another sends it back.
+  private static current: DressController | null = null;
+
   reset() {
+    if (DressController.current === this) DressController.current = null;
     this.mode = "painting";
     this.discovered = false;
     this.peelVel = 0;
@@ -98,7 +102,7 @@ export class DressController extends BaseScriptComponent {
     this.tagInteractable.getSceneObject().enabled = false;
     this.copyPose(this.paintingAnchor, this.paintingAnchor, 0);
     this.dress.setShape(0, restPeel());
-    this.label.reset();
+    this.label.closeFor(this.dress.dressId);
   }
 
   private pinchPoint(e: InteractorEvent): vec3 {
@@ -108,6 +112,9 @@ export class DressController extends BaseScriptComponent {
 
   private onHemStart(e: InteractorEvent) {
     if (this.mode !== "painting") return;
+    const other = DressController.current;
+    if (other && other !== this) other.reset();
+    DressController.current = this;
     this.mode = "peeling";
     this.grabStart = this.pinchPoint(e);
   }
@@ -117,11 +124,13 @@ export class DressController extends BaseScriptComponent {
     const p = this.pinchPoint(e);
     if (!p) return;
     const drag = p.sub(this.grabStart);
-    const scale = this.paintingAnchor.getTransform().getWorldScale().x;
+    const anchor = this.paintingAnchor.getTransform();
+    const scale = anchor.getWorldScale().x;
     const amount = drag.length / this.peelDistance;
     const peel = this.dress.peel;
     peel.amount = Math.min(amount, 1);
-    peel.pullX = (drag.x / scale) * 0.6;
+    // The pull in the painting's own frame: its walls face different ways.
+    peel.pullX = (drag.dot(anchor.right) / scale) * 0.6;
     peel.pullY = (drag.y / scale) * 0.6;
     this.dress.setShape(0, peel);
     if (amount >= 1) this.detach();

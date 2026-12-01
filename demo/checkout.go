@@ -4,17 +4,24 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strings"
 	"sync/atomic"
 	"time"
 )
 
-// Product is the garment shown in the painting. It is what the label displays;
+// Catalog is the gallery: every dress that has a portrait on the wall.
+type Catalog struct {
+	Dresses []Product `json:"dresses"`
+}
+
+// Product is one dress shown in a painting. It is what the label displays;
 // the checkout backend decides what is actually quoted and ordered.
 type Product struct {
 	ID          string  `json:"id"`
 	Name        string  `json:"name"`
 	Maker       string  `json:"maker"`
+	Colour      string  `json:"colour"`
 	Store       string  `json:"store"`
 	URL         string  `json:"url"`
 	Description string  `json:"description"`
@@ -23,7 +30,14 @@ type Product struct {
 	Currency    string  `json:"currency"`
 	// The day the price and sizes above were read off the store's page.
 	Checked string `json:"checked"`
+	Photos  Photos `json:"photos"`
 	Sizes   []Size `json:"sizes"`
+}
+
+// Photos are the store's own product photos the garment is built from.
+type Photos struct {
+	Front string `json:"front"`
+	Back  string `json:"back"`
 }
 
 type Size struct {
@@ -31,15 +45,39 @@ type Size struct {
 	Available bool   `json:"available"`
 }
 
-func parseProduct(raw []byte) (Product, error) {
-	var p Product
-	if err := json.Unmarshal(raw, &p); err != nil {
-		return p, fmt.Errorf("product.json: %w", err)
+var dressIDPattern = regexp.MustCompile(`^[a-z0-9-]+$`)
+
+func parseCatalog(raw []byte) (Catalog, error) {
+	var c Catalog
+	if err := json.Unmarshal(raw, &c); err != nil {
+		return c, fmt.Errorf("catalog.json: %w", err)
 	}
-	if p.Name == "" || p.Currency == "" || len(p.Sizes) == 0 || p.Price <= 0 {
-		return p, fmt.Errorf("product.json: name, currency, price and sizes are required")
+	if len(c.Dresses) == 0 {
+		return c, fmt.Errorf("catalog.json: no dresses")
 	}
-	return p, nil
+	seen := map[string]bool{}
+	for i, p := range c.Dresses {
+		if !dressIDPattern.MatchString(p.ID) {
+			return c, fmt.Errorf("catalog.json: dress %d: id %q must match %s", i, p.ID, dressIDPattern)
+		}
+		if seen[p.ID] {
+			return c, fmt.Errorf("catalog.json: dress id %q is used twice", p.ID)
+		}
+		seen[p.ID] = true
+		if p.Name == "" || p.Currency == "" || len(p.Sizes) == 0 || p.Price <= 0 {
+			return c, fmt.Errorf("catalog.json: dress %q: name, currency, price and sizes are required", p.ID)
+		}
+	}
+	return c, nil
+}
+
+func (c Catalog) dress(id string) (Product, bool) {
+	for _, p := range c.Dresses {
+		if p.ID == id {
+			return p, true
+		}
+	}
+	return Product{}, false
 }
 
 func (p Product) size(label string) (Size, bool) {
@@ -74,6 +112,7 @@ type Outcome struct {
 
 type Quote struct {
 	ID        string  `json:"id"`
+	Dress     string  `json:"dress"`
 	Size      string  `json:"size"`
 	Lines     []Line  `json:"lines"`
 	Subtotal  float64 `json:"subtotal"`
@@ -120,7 +159,9 @@ type Checkout interface {
 	Mode() string
 	Label() string
 	Scenarios() []Scenario
-	Quote(ctx context.Context, size, idempotencyKey string) Outcome
+	// Quote prices one dress p in size; the server sets the quote's id and
+	// dress.
+	Quote(ctx context.Context, p Product, size, idempotencyKey string) Outcome
 	Place(ctx context.Context, q Quote, idempotencyKey, scenario string) Outcome
 }
 
@@ -151,13 +192,12 @@ func formatMoney(amount float64, currency string) string {
 // fixtureCheckout runs fully offline. Its outcomes mirror the Ophelia statuses
 // so every screen can be rehearsed without a network.
 type fixtureCheckout struct {
-	product Product
-	delay   time.Duration
-	orders  atomic.Int64
+	delay  time.Duration
+	orders atomic.Int64
 }
 
-func newFixtureCheckout(p Product, delay time.Duration) *fixtureCheckout {
-	return &fixtureCheckout{product: p, delay: delay}
+func newFixtureCheckout(delay time.Duration) *fixtureCheckout {
+	return &fixtureCheckout{delay: delay}
 }
 
 func (f *fixtureCheckout) Mode() string { return "fixture" }
@@ -183,11 +223,10 @@ func (f *fixtureCheckout) wait(ctx context.Context, d time.Duration) bool {
 	}
 }
 
-func (f *fixtureCheckout) Quote(ctx context.Context, size, _ string) Outcome {
+func (f *fixtureCheckout) Quote(ctx context.Context, p Product, size, _ string) Outcome {
 	if !f.wait(ctx, f.delay) {
 		return Outcome{Status: StatusFailed, Code: "canceled", Retryable: true, Message: "Request canceled."}
 	}
-	p := f.product
 	total := p.Price + p.Shipping
 	return Outcome{Status: StatusQuoted, Quote: &Quote{
 		Size:      size,

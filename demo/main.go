@@ -18,8 +18,8 @@ import (
 //go:embed web
 var embeddedWeb embed.FS
 
-//go:embed product.json
-var productJSON []byte
+//go:embed catalog.json
+var catalogJSON []byte
 
 func env(key, fallback string) string {
 	if v := os.Getenv(key); v != "" {
@@ -30,7 +30,7 @@ func env(key, fallback string) string {
 
 func main() {
 	log.SetFlags(log.Ltime)
-	product, err := parseProduct(productJSON)
+	catalog, err := parseCatalog(catalogJSON)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -42,7 +42,7 @@ func main() {
 		if err != nil || ms < 0 {
 			log.Fatalf("FIXTURE_DELAY_MS must be a non-negative integer")
 		}
-		checkout = newFixtureCheckout(product, time.Duration(ms)*time.Millisecond)
+		checkout = newFixtureCheckout(time.Duration(ms) * time.Millisecond)
 	case "practice", "store":
 		const practiceItem = "https://opheliapractice.com/shop/practice-day-pack"
 		cfg := opheliaConfig{
@@ -60,12 +60,10 @@ func main() {
 			},
 		}
 		if mode == "store" {
-			// The real store's total for the dress on the label, read by
-			// rehearsing its checkout; orders still go to the practice shop.
-			cfg.QuoteURL = env("STORE_PRODUCT_URL", product.URL)
-			if cfg.QuoteURL == "" {
-				log.Fatal("CHECKOUT=store needs a url in product.json or STORE_PRODUCT_URL")
-			}
+			// Each dress's real store total, read by rehearsing the checkout
+			// on its own product page; orders still go to the practice shop.
+			cfg.Store = true
+			cfg.Dresses = catalog.Dresses
 			if cfg.QuoteTTL, err = time.ParseDuration(env("STORE_QUOTE_TTL", "45m")); err != nil {
 				log.Fatalf("STORE_QUOTE_TTL: %v", err)
 			}
@@ -78,13 +76,13 @@ func main() {
 			log.Fatal(err)
 		}
 		if mode == "store" {
-			var sizes []string
-			for _, s := range product.Sizes {
-				if s.Available {
-					sizes = append(sizes, s.Label)
-				}
+			switch warm := env("STORE_WARM", "all"); warm {
+			case "all":
+				go o.Warm(context.Background())
+			case "none":
+			default:
+				log.Fatalf("STORE_WARM must be all or none, got %q", warm)
 			}
-			go o.Warm(context.Background(), sizes)
 		}
 		checkout = o
 	default:
@@ -104,7 +102,7 @@ func main() {
 	port := env("PORT", "8026")
 	srv := &http.Server{
 		Addr:              net.JoinHostPort(host, port),
-		Handler:           newServer(product, checkout, web, env("REHEARSAL_LOG", "rehearsals.jsonl")).routes(),
+		Handler:           newServer(catalog, checkout, web, env("REHEARSAL_LOG", "rehearsals.jsonl")).routes(),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	ln, err := net.Listen("tcp", srv.Addr)
