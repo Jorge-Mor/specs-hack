@@ -69,6 +69,16 @@ export interface Product {
   sizes: { label: string; available: boolean }[];
 }
 
+// POST /api/tryon: "done" carries image (a data URI); "unavailable" (no
+// FASHN key on the server) and "failed" carry a message for the wearer.
+export interface TryOnResult {
+  status: string;
+  image?: string;
+  code?: string;
+  message?: string;
+  retryable?: boolean;
+}
+
 const NO_CONNECTION: Outcome = {
   status: "failed",
   retryable: true,
@@ -113,6 +123,25 @@ export class CheckoutClient extends BaseScriptComponent {
 
   quote(dress: string, size: string): Promise<Outcome> {
     return this.post("/api/quote", { dress: dress, size: size, idempotency_key: newKey() });
+  }
+
+  // The mirror's AI fitting: a photo (data URI) of the wearer and a dress
+  // id; answers {status: done, image} or {status, message}. See
+  // demo/README.md "Try it on".
+  async tryOn(dress: string, photo: string): Promise<TryOnResult> {
+    try {
+      const response = await this.internetModule.fetch(`${this.baseUrl}/api/tryon`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ dress: dress, photo: photo }),
+      });
+      const data = JSON.parse(await response.text()) as TryOnResult;
+      if (typeof data.status === "string") return data;
+      return { status: "failed", message: `The fitting sent an unreadable answer (HTTP ${response.status}).` };
+    } catch (e) {
+      print(`CheckoutClient: POST /api/tryon failed: ${e}`);
+      return { status: "failed", code: "offline", message: "No connection to the fitting service." };
+    }
   }
 
   async order(quoteId: string, scenario: string = ""): Promise<Outcome> {

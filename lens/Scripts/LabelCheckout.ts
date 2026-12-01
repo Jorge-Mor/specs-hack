@@ -8,6 +8,7 @@
 // UI Kit buttons later). Runs in SPECS 27 Preview (Lens Studio 5.25.0).
 import { Interactable } from "InteractionKit.lspkg/Components/Interaction/Interactable/Interactable";
 import { CheckoutClient, Outcome, Product, Quote } from "./CheckoutClient";
+import { MirrorTryOn } from "./MirrorTryOn";
 
 type State = "sizes" | "quoting" | "review" | "placing" | "result";
 
@@ -32,6 +33,10 @@ export class LabelCheckout extends BaseScriptComponent {
   @input secondaryText: Text;
   @input closeButton: Interactable;
   @input
+  @hint("'Try it on' on the sizes screen: opens the mirror for this dress")
+  tryOnButton: Interactable;
+  @input mirror: MirrorTryOn;
+  @input
   @hint("Rehearsal outcome sent to the backend: '', declined, unknown, sold_out, …")
   scenario: string = "";
 
@@ -48,6 +53,7 @@ export class LabelCheckout extends BaseScriptComponent {
   // Bumped by every request and every change of dress, so an answer that
   // arrives for an earlier one is dropped.
   private seq = 0;
+  private camera: SceneObject | null = null;
 
   onAwake() {
     this.createEvent("OnStartEvent").bind(() => {
@@ -55,6 +61,11 @@ export class LabelCheckout extends BaseScriptComponent {
       this.primaryButton.onTriggerEnd.add(() => this.primary());
       this.secondaryButton.onTriggerEnd.add(() => this.secondary());
       this.closeButton.onTriggerEnd.add(() => (this.panel.enabled = false));
+      this.tryOnButton.onTriggerEnd.add(() => {
+        if (!this.product || !this.camera) return;
+        this.panel.enabled = false; // the mirror takes its place in view
+        this.mirror.open(this.product.id, this.product.name, this.camera);
+      });
       this.panel.enabled = false; // until a label is pinched
       this.loadCatalog();
     });
@@ -90,6 +101,7 @@ export class LabelCheckout extends BaseScriptComponent {
     } else if (this.state === "result" && this.result && this.result.status !== "unknown" && this.result.status !== "confirmed") {
       this.state = "sizes";
     }
+    this.camera = camera;
     const cam = camera.getTransform();
     const camPos = cam.getWorldPosition();
     const look = cam.back; // the camera looks down its local -Z
@@ -188,11 +200,13 @@ export class LabelCheckout extends BaseScriptComponent {
       this.titleText.text = "Diane von Furstenberg";
       this.bodyText.text = this.catalogFailed ? "The shop isn't reachable. Check the backend URL." : "Loading…";
       this.buttons("", "");
+      this.tryOnButton.getSceneObject().enabled = false;
       return;
     }
     // Sizes stay on screen while choosing (sold-out ones say so; chooseSize
     // ignores them) and step aside for the review and result buttons.
     const showSizes = this.state === "sizes" || this.state === "quoting";
+    this.tryOnButton.getSceneObject().enabled = this.state === "sizes";
     this.sizeButtons.forEach((b, i) => {
       const s = p.sizes[i];
       b.getSceneObject().enabled = showSizes && !!s;

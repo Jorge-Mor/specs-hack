@@ -18,6 +18,8 @@ Building starts **Thursday 10 December at 11:00**, when the glasses are checked 
 | ~~Choose the real dress~~ Done: seven DVF Belgium dresses (November 30–December 1), Sofia, Sasha, Apollo, Abigail, Sana Two, Darrius and Nora, €450–€975. Check before Thursday that they're still listed and in stock. If one sells out, swap it in `demo/catalog.json` and rerun `demo/tools/dress_from_photos.py <id>`. | `demo/catalog.json` matches the live product pages |
 | Pick the HTTPS route for the backend (tunnel, host or Snap Cloud) | A phone on mobile data can open `https://…/api/catalog` |
 | Get an `oph_test_` key for the team's project | Practice orders work with it. Test keys share three free confirmed bookings across *real* sites, and the practice shop doesn't count toward them. |
+| Create a FASHN account and API key for the mirror ($7.50 minimum top-up, $0.075 per try-on) | `FASHN_API_KEY=… go run .` and **Try it on** in the browser mirror returns a photo of you in the dress |
+| Find a full-length mirror for the booth, and decide how wearers agree to their photo going to FASHN | A teammate in SPECS pinches **Take photo** in front of it and the Lens mirror shows them in the dress |
 
 ## Ask at the 09:30 opening
 

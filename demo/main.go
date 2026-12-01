@@ -100,9 +100,14 @@ func main() {
 
 	host := env("HOST", "127.0.0.1")
 	port := env("PORT", "8026")
+	s := newServer(catalog, checkout, web, env("REHEARSAL_LOG", "rehearsals.jsonl"))
+	s.tryon = newTryOn(tryOnConfig{
+		APIKey:  os.Getenv("FASHN_API_KEY"),
+		BaseURL: env("FASHN_BASE_URL", "https://api.fashn.ai"),
+	})
 	srv := &http.Server{
 		Addr:              net.JoinHostPort(host, port),
-		Handler:           newServer(catalog, checkout, web, env("REHEARSAL_LOG", "rehearsals.jsonl")).routes(),
+		Handler:           s.routes(),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	ln, err := net.Listen("tcp", srv.Addr)
@@ -111,6 +116,11 @@ func main() {
 	}
 	fmt.Printf("Dress demo · %s\n", checkout.Label())
 	fmt.Printf("  open http://localhost:%s\n", port)
+	if s.tryon.enabled() {
+		fmt.Println("  mirror: FASHN try-on on")
+	} else {
+		fmt.Println("  mirror: off (set FASHN_API_KEY to turn it on)")
+	}
 	if host == "0.0.0.0" {
 		for _, ip := range lanIPs() {
 			fmt.Printf("  LAN  http://%s:%s\n", ip, port)

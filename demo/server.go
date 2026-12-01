@@ -25,6 +25,8 @@ type server struct {
 	checkout Checkout
 	web      fs.FS
 	logPath  string
+	// tryon is the mirror; nil or keyless means unavailable.
+	tryon *tryOn
 
 	logMu sync.Mutex
 
@@ -57,6 +59,7 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("POST /api/quote", s.handleQuote)
 	mux.HandleFunc("POST /api/order", s.handleOrder)
 	mux.HandleFunc("POST /api/events", s.handleEvent)
+	mux.HandleFunc("POST /api/tryon", s.handleTryOn)
 	static := http.FileServerFS(s.web)
 	mux.Handle("GET /", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -89,6 +92,7 @@ func (s *server) handleCatalog(w http.ResponseWriter, r *http.Request) {
 			"label":     s.checkout.Label(),
 			"scenarios": s.checkout.Scenarios(),
 		},
+		"tryon": map[string]any{"enabled": s.tryon.enabled()},
 	})
 }
 

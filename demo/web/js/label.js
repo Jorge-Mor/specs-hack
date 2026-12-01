@@ -48,9 +48,11 @@ const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 export class LabelPanel {
   // getScenario(): current rehearsal scenario id ("" = normal).
   // onEvent(type, data): rehearsal log; every event names the dress.
-  constructor({ getScenario, onEvent, sound }) {
+  // onTryOn(dress): the wearer asked for the mirror.
+  constructor({ getScenario, onEvent, onTryOn, sound }) {
     this.getScenario = getScenario;
     this.onEvent = (type, data) => onEvent(type, { dress: this.product?.id, ...data });
+    this.onTryOn = onTryOn;
     this.sound = sound;
     this.product = null; // the catalog entry of the dress whose label is open
     this.checkout = null;
@@ -174,6 +176,10 @@ export class LabelPanel {
     this.sound.tick();
     if (id === "close" || id === "done") {
       this.close();
+      return;
+    }
+    if (id === "tryon") {
+      this.onTryOn(this.product);
       return;
     }
     if (id.startsWith("size:")) {
@@ -389,9 +395,8 @@ export class LabelPanel {
       ctx.fillStyle = GOLD;
       ctx.font = `21px ${SANS}`;
       ctx.fillText("Pinch a size to see your total.", CW / 2, 640);
-      ctx.fillStyle = "rgba(244,234,213,0.5)";
-      ctx.font = `italic 18px ${SERIF}`;
-      ctx.fillText("Dry clean only. Ceci n'est pas une robe.", CW / 2, 708);
+      // The mirror: the dress on you, live, and an AI fitting photo.
+      this.button("tryon", CW / 2 - 190, 668, 380, 64, "Try it on in the mirror");
     }
   }
 

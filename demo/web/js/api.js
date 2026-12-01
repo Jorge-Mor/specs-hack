@@ -54,6 +54,16 @@ export async function quote(dress, size, scenario) {
   }
 }
 
+// The mirror's AI fitting: one photo (data URI) and a dress id. FASHN
+// usually answers in under 10 s.
+export async function tryOn(dress, photo) {
+  try {
+    return await post("/api/tryon", { dress, photo }, 120_000);
+  } catch {
+    return { status: "failed", code: "offline", message: "No connection to the fitting service." };
+  }
+}
+
 export async function order(quoteId, scenario) {
   if (scenario === "offline") return noConnection;
   const body = { quote_id: quoteId, idempotency_key: newKey() };

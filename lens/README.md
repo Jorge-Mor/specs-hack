@@ -11,6 +11,8 @@ The Lens is built and runs in Lens Studio 5.25.0, in the **`~/Projects/dress-len
 
 In Preview, walk with W A S D or move the camera with `MovePreviewCamera`.
 
+**The mirror.** On the label's size screen, **Try it on in the mirror** swaps the label for a gilded mirror a metre ahead. Stand in front of a real mirror (full length, so it shows you from head to knees) and pinch **Take photo**. The SPECS camera photographs your reflection, the backend sends it with the dress to FASHN's virtual try-on, and the mirror shows you wearing the dress, labelled as an AI preview. Until then the glass shows what the camera sees. On December 1 this ran in Preview against a stand-in for FASHN; the real FASHN needs `FASHN_API_KEY` on the backend ([demo/README.md](../demo/README.md#try-it-on-the-mirror)). Preview has no physical camera, so there it sends the Preview's camera texture, and the live glass stays blank. Camera plus internet in one Lens needs Snap's Transparent Permission: the wearer gets a prompt, and the LED shows while the camera is in use.
+
 The Lens has not run on glasses yet. The scripts in `Scripts/` are the same files the project uses under `Assets/Dress/Scripts/`. Edit them here and copy them over, or edit them in the project and copy them back.
 
 All of this was prepared before the event. At the 09:30 opening on Thursday, ask what teams may bring in. Do that before using any of it in the entry (see [hack-day.md](../hack-day.md)).
@@ -22,7 +24,8 @@ All of this was prepared before the event. At the 09:30 opening on Thursday, ask
 | `Scripts/DressMesh.ts` | Builds both shells of the dress named by `dressId` with `MeshBuilder`. The painted texture shows until the dress fills out, then the photos take over. It also places the label. |
 | `Scripts/DressController.ts` | One per portrait: hem pull, tear-free and flight to its `HeldAnchor`, sweep-to-turn, finding the back, plaque reset. Only one dress is out at a time. |
 | `Scripts/LabelCheckout.ts` | The label's size, total, confirm and outcome screens for whichever dress's label was pinched, built from Text plus colliders |
-| `Scripts/CheckoutClient.ts` | Calls the demo backend with `InternetModule` |
+| `Scripts/CheckoutClient.ts` | Calls the demo backend with `InternetModule`, including the mirror's `/api/tryon` |
+| `Scripts/MirrorTryOn.ts` | The mirror: live camera on the glass, a still JPEG of the reflection (`CameraModule.CaptureSession` on device, the camera texture in Preview), the try-on call and the result |
 | `Textures/<id>/` | Each dress (`front.png`, `back.png`, `painted.png`), cut out of DVF's photos, and its portrait (`portrait-linen.png`, `portrait-void.png`) and plaque, drawn by `demo/web/js/art.js`; regenerate them at `http://localhost:8026/export.html`. `label-tag.png` is shared. |
 
 ## Run it
@@ -45,8 +48,9 @@ All of this was prepared before the event. At the 09:30 opening on Thursday, ask
 | `Portrait_<id>` | 90 × 120 cm canvas (`Materials/<id>/Portrait.mat` → `portrait-linen.png`), gold frame and plaque (`Plaque.mat`). `PlaqueReset_<id>` is the plaque's hit box. |
 | `PaintingAnchor_<id>` / `HeldAnchor_<id>` | Empty objects that set where the dress sits in the painting (scale = its height there in cm: every wearer is painted 90 cm tall, so a knee-length dress is smaller than a gown) and where it hangs once pulled (4/3 of that, 72 cm to the side and 45 cm out). |
 | `Dress_<id>` | `DressMesh` (`dressId`) builds `dress-front` and `dress-back` at runtime with unlit, two-sided `AlphaTest` materials (`Materials/<id>/Painted`, `Front`, `Back`). The photo already has its studio light, so unlit keeps the real colour. Its children: `HemHit_<id>` (pull target), `GrabVolume_<id>` (turn target, skirt only, so it doesn't cover the label), and `LabelTag_<id>` with `TagQuad_<id>` and `TagHit_<id>`. Collider sizes follow each dress's silhouette. |
-| `LabelPanel` | Background, title, body, `Size0…4`, `Primary`, `Secondary`, `Close`. Hidden until a label is pinched, then placed where the wearer is looking. Size buttons a dress doesn't have are hidden. |
-| `DressExperience` | `CheckoutClient` and `LabelCheckout` |
+| `LabelPanel` | Background, title, body, `Size0…4`, `Primary`, `Secondary`, `Close`, and `TryOn` (sizes screen only). Hidden until a label is pinched, then placed where the wearer is looking. Size buttons a dress doesn't have are hidden. |
+| `Mirror` | Gilded frame, `LiveGlass` (4:3, `MirrorLive.mat`, the camera), `ResultGlass` (2:3, `MirrorResult.mat`, the try-on photo), `MirrorTitle`, `MirrorBody`, `MirrorPhoto` and `MirrorClose`. Scale 0.6; hidden until **Try it on**. |
+| `DressExperience` | `CheckoutClient`, `LabelCheckout` and `MirrorTryOn` |
 
 To add a dress: add it to `demo/catalog.json`, run the tool and the export page, copy `lens/Textures/<id>/` and `Scripts/DressShapes.ts` into the project, duplicate an exhibit's materials under `Materials/<id>/` and point them at the new textures, then build an `Exhibit_<id>` like the others (the browser's `SLOTS` in `demo/web/js/gallery.js` has the wall positions; Lens coordinates are those minus the start, (0, 1.6, 1.0) m, in cm).
 
@@ -64,6 +68,7 @@ To add a dress: add it to `demo/catalog.json`, run the tool and the export page,
 - **Pulling the hem:** does it feel connected? On device the pull follows `startPoint` and in the editor `planecastPoint`, as in Snap's pinch-pull recipe. If the pull feels detached, try `targetHitInfo.hit.position`.
 - **Turning:** is `turnGain` right for a real hand? A 20 cm sweep at arm's length should turn the dress about 90°.
 - **The label:** can you read it, and hit its buttons, in the room's light?
+- **The mirror:** does a photo of your reflection, taken through the glasses, show enough of you for FASHN (head to knees)? Which still size does the camera offer, and how long does the first capture take?
 - **Fit:** does a held gown fit the field of view from the aisle? The far portrait is 12.5 m away: is the hall too long for the room you're in?
 
 ## The backend from the glasses

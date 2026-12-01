@@ -3,6 +3,7 @@ import { RoomEnvironment } from "../vendor/three/addons/RoomEnvironment.js";
 import { PAINTING, dressInPainting, portraitTexture, plaqueTexture } from "./art.js";
 import { Dress, loadDressAssets } from "./dress.js";
 import { LabelPanel, PANEL_SIZE } from "./label.js";
+import { Mirror, MIRROR_SIZE } from "./mirror.js";
 import { Rehearsal } from "./rehearsal.js";
 import { restPeel, smoothstep } from "./shape.js";
 import { buildHall, SLOTS, START, WALK_BOUNDS } from "./gallery.js";
@@ -65,9 +66,12 @@ const scenarioEl = $("opt-scenario");
 const rehearsal = new Rehearsal($("log"), $("wearer"));
 const log = (type, data, opts) => rehearsal.log(type, data, opts);
 
-const panel = new LabelPanel({ getScenario: () => scenarioEl.value, onEvent: (t, d) => log(t, d), sound });
+const panel = new LabelPanel({ getScenario: () => scenarioEl.value, onEvent: (t, d) => log(t, d), onTryOn: (dress) => openMirror(dress), sound });
 setLayer(panel.group, VIRTUAL);
 scene.add(panel.group);
+const mirror = new Mirror({ onEvent: (t, d) => log(t, d), sound });
+setLayer(mirror.group, VIRTUAL);
+scene.add(mirror.group);
 
 function setStatus(text, error = false) {
   statusEl.textContent = text;
@@ -83,6 +87,7 @@ try {
   throw err;
 }
 panel.setCatalog(catalog);
+mirror.tryonEnabled = !!catalog.tryon?.enabled;
 {
   const c = catalog.checkout;
   for (const s of [...c.scenarios, { id: "offline", label: "Network down (client side)" }]) {
@@ -286,6 +291,10 @@ function pick() {
     const h = firstHit([panel.front, panel.back]);
     if (h) return h.object === panel.front ? { kind: "panel", id: panel.hit(h.uv) } : { kind: "panel", id: null };
   }
+  if (mirror.isOpen) {
+    const h = firstHit([mirror.front]);
+    if (h) return { kind: "mirror", id: mirror.hit(h.uv) };
+  }
   const ex = S.active;
   if (ex?.mode === "held") {
     const d = ex.dressMesh;
@@ -304,7 +313,7 @@ function updateCursor(target) {
       ? "default"
       : target.kind === "hem" || target.kind === "dress"
         ? S.dragging || S.active?.mode === "peeling" ? "grabbing" : "grab"
-        : target.kind === "panel" && target.id === null
+        : (target.kind === "panel" || target.kind === "mirror") && target.id === null
           ? "default"
           : "pointer";
 }
@@ -337,6 +346,8 @@ canvas.addEventListener("pointerdown", (e) => {
     S.pressed = { kind: "tag" };
   } else if (target.kind === "panel" && target.id) {
     S.pressed = { kind: "panel", id: target.id };
+  } else if (target.kind === "mirror" && target.id) {
+    S.pressed = { kind: "mirror", id: target.id };
   }
   updateCursor(target);
 });
@@ -384,6 +395,7 @@ canvas.addEventListener("pointermove", (e) => {
   S.hovering = target;
   if (target?.kind === "hem") log("hem_hover", { dress: target.ex.dress.id }, { once: true });
   panel.hover(target?.kind === "panel" ? target.id : null);
+  mirror.hover(target?.kind === "mirror" ? target.id : null);
   updateCursor(target);
 });
 
@@ -408,6 +420,7 @@ canvas.addEventListener("pointerup", (e) => {
     const target = pick();
     if (pressed.kind === "tag" && target?.kind === "tag") openLabel(target.ex);
     if (pressed.kind === "panel" && target?.kind === "panel" && target.id === pressed.id) panel.activate(pressed.id);
+    if (pressed.kind === "mirror" && target?.kind === "mirror" && target.id === pressed.id) mirror.activate(pressed.id);
   }
   updateCursor(pick());
 });
@@ -448,6 +461,7 @@ function detach(ex) {
 // Another dress was pulled: this one flies back into its painting.
 function sendBack(ex) {
   if (panel.isOpen) panel.close();
+  if (mirror.isOpen) mirror.close();
   if (ex.mode === "painting") return;
   ex.mode = "returning";
   ex.animT = 0;
@@ -479,12 +493,29 @@ function openLabel(ex) {
   panel.open(ex.dress, from, { pos, quat: look.quaternion.clone() });
 }
 
+// The cheval mirror stands to the left of the label, further off and
+// centred at eye level, so the whole glass and its buttons are in view.
+function openMirror(dress) {
+  const ex = exhibits.find((e) => e.dress.id === dress.id);
+  const fwd = camera.getWorldDirection(new THREE.Vector3());
+  fwd.y = 0;
+  fwd.normalize();
+  const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
+  const pos = camera.position.clone().addScaledVector(fwd, 1.75).addScaledVector(right, -0.55);
+  pos.y = camera.position.y;
+  const look = new THREE.Object3D();
+  look.position.copy(pos);
+  look.lookAt(camera.position.x, pos.y, camera.position.z);
+  mirror.open(dress, ex.assets, { pos, quat: look.quaternion.clone() });
+}
+
 function reset({ logIt = true } = {}) {
   for (const ex of exhibits) restExhibit(ex);
   S.active = null;
   S.dragging = S.looking = false;
   S.pressed = null;
   panel.reset();
+  mirror.close();
   walker.reset(START);
   $("invite").classList.remove("gone");
   if (logIt) log("reset");
@@ -599,6 +630,7 @@ function step(dt, time) {
   walker.update(dt);
   for (const ex of exhibits) stepExhibit(ex, dt, time);
   panel.update(dt, time);
+  mirror.update(dt, time);
 }
 
 function render() {
@@ -668,6 +700,9 @@ window.__demo = {
   get panelState() {
     return panel.isOpen ? panel.state : "closed";
   },
+  get mirrorState() {
+    return mirror.isOpen ? mirror.state : "closed";
+  },
   get result() {
     return panel.result;
   },
@@ -697,6 +732,11 @@ window.__demo = {
       const u = (b.x + b.w / 2) / panel.canvas.width;
       const v = (b.y + b.h / 2) / panel.canvas.height;
       buttons[b.id] = toScreen(panel.front.localToWorld(new THREE.Vector3((u - 0.5) * PANEL_SIZE.w, (0.5 - v) * PANEL_SIZE.h, 0)));
+    }
+    for (const b of mirror.buttons.filter((b) => b.enabled)) {
+      const u = (b.x + b.w / 2) / mirror.canvas.width;
+      const v = (b.y + b.h / 2) / mirror.canvas.height;
+      buttons[`mirror:${b.id}`] = toScreen(mirror.front.localToWorld(new THREE.Vector3((u - 0.5) * MIRROR_SIZE.w, (0.5 - v) * MIRROR_SIZE.h, 0)));
     }
     if (!ex) return { buttons };
     const d = ex.dressMesh;

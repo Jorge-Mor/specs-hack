@@ -18,6 +18,8 @@ cd demo && go run .     # then open http://localhost:8026
 
 This runs the whole interaction in a browser, as a gala: walk a hall of seven portraits (W A S D or the arrow keys, drag to look) and pull any of seven real dresses out of its painting. They're all **Diane von Furstenberg dresses from DVF Belgium**, €450 to €975, each built from DVF's own product photos. Pinch (press and drag) a hem, pull the dress free, turn it to see the back, then turn over the label to pick a size and order. The checkout is an offline fixture by default. With an Ophelia key, `CHECKOUT=store` shows each dress's total from DVF's own checkout, and Confirm places a practice order that charges nothing. Open **Lab** to rehearse failures and simulate the additive display, and **Rehearsal** to time a new wearer. [Details](demo/README.md)
 
+On the label, **Try it on in the mirror** opens a mirror: the laptop webcam with the dress laid over you, live, and with a FASHN key on the server, an AI photo of you wearing it. On the glasses the photo is of your reflection in a real mirror.
+
 The same gala is built as a Lens in `~/Projects/dress-lens` and runs end to end in Lens Studio's SPECS 27 Preview. It hasn't run on glasses yet. [How to run it](lens/README.md)
 
 ## Where things go

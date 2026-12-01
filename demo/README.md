@@ -64,6 +64,23 @@ The server can't order on a real store at all: the order URL is hard-wired to `o
 
 To serve the glasses or a phone on the same network, add `HOST=0.0.0.0`. The Lens needs HTTPS; see [lens/README.md](../lens/README.md#the-backend-from-the-glasses).
 
+## Try it on (the mirror)
+
+On the label's size screen, **Try it on in the mirror** brings up a gilded cheval glass beside you. It has two parts:
+
+- **Live:** the glass shows the laptop's webcam like a mirror, with the dress pinned to your shoulders and hips as you move. Pose tracking is MediaPipe's Pose Landmarker, vendored in `web/vendor/mediapipe/` (Apache-2.0), so this works offline and nothing leaves the laptop. It's a flat cut-out laid over you, not a fit. The browser asks for the camera the first time, and the camera turns off when the mirror closes.
+- **Try it on:** one photo of you (cropped 2:3, at most 1296 px tall) and the dress's on-model front photo from `catalog.json` go to [FASHN](https://docs.fashn.ai)'s virtual try-on (`tryon-v1.6`, balanced mode, about 8 s). The glass then shows FASHN's picture of you wearing the dress, labelled as an AI preview. On the glasses the same call takes its photo with the SPECS camera, of your reflection in a real mirror ([lens/README.md](../lens/README.md)).
+
+```sh
+FASHN_API_KEY=… go run .
+```
+
+Without `FASHN_API_KEY` the live mirror still works, but the AI photo is off: the catalog says `tryon.enabled: false`, the mirror says so, and a try-on answers `unavailable` without calling anyone. `FASHN_BASE_URL` points it at another endpoint (default `https://api.fashn.ai`). Stand so the camera sees you from head to knees; a photo where FASHN finds no body comes back as `no_pose`.
+
+Each try-on that returns a photo costs one FASHN credit, $0.075. Failed ones, such as a photo where FASHN finds no body, cost nothing. The server runs at most two try-ons at a time and answers `busy` to a third, and gives up after 90 s.
+
+Privacy: the wearer's photo goes to FASHN. We ask FASHN for the result inline (`return_base64`), so it keeps the result for 60 minutes instead of 3 days. This server never stores or logs the photo. It logs one line per try-on: the dress, the outcome and how long it took.
+
 ## Rehearse failure on purpose
 
 **Lab** (`L`) → *Checkout outcome* picks what the next order does:
@@ -91,27 +108,33 @@ The server enforces the dangerous part as well. After an order comes back `unkno
 ## API (what the Lens calls)
 
 ```text
-GET  /api/catalog                                   → {dresses: [...], checkout: {mode, label, scenarios}}
+GET  /api/catalog                                   → {dresses: [...], checkout: {mode, label, scenarios}, tryon: {enabled}}
 POST /api/quote  {dress, size, idempotency_key}     → Outcome (status "quoted" carries quote.id and quote.dress)
 POST /api/order  {quote_id, idempotency_key, scenario?} → Outcome
+POST /api/tryon  {dress, photo}                     → {status: "done", dress, image, seconds} | {status: "unavailable", message} | {status: "failed", code, message, retryable}
 ```
 
 `dress` is a dress `id` from the catalog; an unknown one is a 400.
 
 `Outcome.status` is `quoted | confirmed | sold_out | declined | price_changed | unknown | failed`, plus `code`, `message` and `retryable`. Only `confirmed` means ordered, and `order.practice: true` means nothing was charged. `unknown` means an order may exist: show the message and don't retry. A quote from a real store carries `store_host` and `store_checked_at`. Send one idempotency key per attempt, and reuse it only to retry the same attempt after a network error. Quotes expire after 15 minutes.
 
+`tryon.enabled` says whether the server has a `FASHN_API_KEY`. A try-on's `photo` is a `data:image/jpeg;base64,` or `data:image/png;base64,` URI, and the body can be at most 6 MB; a bad photo, an unknown dress or a larger body is a 400. `image` is always a data URI. Failure codes: `no_pose` (FASHN found no body: step back so the mirror shows you from head to knees, then take another photo), `busy` (two try-ons already running; retryable), `fashn_auth` (the key was refused), `fashn_limit` (FASHN's rate limit; retryable), `timeout` (no photo within 90 s; retryable) and `fashn_error` (anything else).
+
 ## Files
 
 | Path | What |
 | --- | --- |
 | `main.go`, `server.go` | Config, routes, the quote store and order replay, the rehearsal log |
+| `tryon.go` | The mirror: FASHN try-on client, at most two at a time, and the mapping from its answers to `/api/tryon` outcomes ([docs](https://docs.fashn.ai)) |
 | `checkout.go` | The catalog and its validation, outcome types, and the offline fixture |
 | `ophelia.go` | Ophelia v3 client: store quotes (cached, one drive per dress and size at a time), practice orders, and the mapping from its answers to outcomes ([docs](https://www.opheliaos.com/docs.md) §36–§44) |
 | `checkout_test.go` | The edges that matter: never retry `unknown`, never send a sold-out size, replay by key, one store drive per dress and size, never order on a real store |
+| `tryon_test.go` | The mirror against a fake FASHN: the request it sends, a photo with no body, no key, a refused key, busy, timeout |
 | `catalog.json` | The dresses in the gallery and what each label shows |
 | `tools/dress_from_photos.py` | Product photos → dress textures, silhouette, and the painted wearer for each portrait |
 | `web/js/shape.js` | Dress geometry from a `shape.json`, the source of `lens/Scripts/DressShape.ts` |
 | `web/js/art.js` | Procedural portraits (the painted wearer and the dress cut-out), label and plaques. `web/export.html` saves them as PNGs. |
 | `web/js/gallery.js`, `walk.js` | The hall and its wall slots, and walking and looking around |
+| `web/js/mirror.js` | The mirror: webcam, pose tracking and the dress laid over you, the photo it sends for the AI try-on, and the result |
 | `web/js/main.js`, `dress.js`, `label.js` | Exhibits and interaction, the dress mesh, and the label checkout |
 | `web/dresses/<id>/` | Each dress cut out of DVF's product photos, its painted wearer and `shape.json` |
