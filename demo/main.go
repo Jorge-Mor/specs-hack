@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -30,6 +31,13 @@ func env(key, fallback string) string {
 
 func main() {
 	log.SetFlags(log.Ltime)
+	// Keys (FASHN_API_KEY, OPHELIA_API_KEY) can live in a git-ignored .env
+	// next to the server; see .env.example. The shell's values win.
+	if set, err := loadDotEnv(".env"); err != nil {
+		log.Fatal(err)
+	} else if len(set) > 0 {
+		log.Printf(".env: %s", strings.Join(set, ", "))
+	}
 	catalog, err := parseCatalog(catalogJSON)
 	if err != nil {
 		log.Fatal(err)

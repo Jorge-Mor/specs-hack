@@ -32,7 +32,7 @@ All of this was prepared before the event. At the 09:30 opening on Thursday, ask
 
 1. Start the backend in store mode and give it an HTTPS address. The Lens can't call plain `http://localhost`.
    ```sh
-   cd demo && CHECKOUT=store OPHELIA_API_KEY=… go run .     # http://localhost:8026; reads DVF's total for every in-stock size (~25 reads, ~10 min)
+   cd demo && CHECKOUT=store go run .     # keys from demo/.env; http://localhost:8026; reads DVF's total for every in-stock size (~25 reads, ~10 min)
    cloudflared tunnel --url http://localhost:8026             # prints https://….trycloudflare.com
    ```
    Quick-tunnel URLs change on every run. Wait about 20 s before opening the new URL. If you look it up too soon, macOS caches "not found" for several minutes. Cloudflare also rate-limits quick tunnels (HTTP 429); `ssh -R 80:localhost:8026 nokey@localhost.run` gives an HTTPS URL too. Paste the URL into **DressExperience → CheckoutClient → Base Url** and save. The saved project points at the December 1 tunnel, which is gone. Without an Ophelia key, `go run .` serves the offline fixture instead.

@@ -9,6 +9,8 @@ go run .            # http://localhost:8026, offline fixture checkout
 
 Go 1.24 or newer is required, with no other dependencies. Three.js is vendored under `web/vendor/`, so the demo works without a network.
 
+**Keys and settings** go in `demo/.env`: copy `demo/.env.example` to `demo/.env` and fill in `FASHN_API_KEY` (the mirror's AI photo) and `OPHELIA_API_KEY` (live store totals). The server reads it when it starts and logs which names it set, never the values. `.env` is git-ignored, and anything already set in your shell wins over the file.
+
 ## The gala
 
 A hall with a red carpet, three portraits down each wall and one at the far end. Walk with **W A S D** or the arrow keys (**←/→** or **Q/E** turn), and drag empty space to look around. Any portrait within about 5 m can be pinched. One dress is out of its painting at a time: pulling another sends the first one flying home.
@@ -71,9 +73,7 @@ On the label's size screen, **Try it on in the mirror** brings up a gilded cheva
 - **Live:** the glass shows the laptop's webcam like a mirror, with the dress pinned to your shoulders and hips as you move. Pose tracking is MediaPipe's Pose Landmarker, vendored in `web/vendor/mediapipe/` (Apache-2.0), so this works offline and nothing leaves the laptop. It's a flat cut-out laid over you, not a fit. The browser asks for the camera the first time, and the camera turns off when the mirror closes.
 - **Try it on:** one photo of you (cropped 2:3, at most 1296 px tall) and the dress's on-model front photo from `catalog.json` go to [FASHN](https://docs.fashn.ai)'s virtual try-on (`tryon-v1.6`, balanced mode, about 8 s). The glass then shows FASHN's picture of you wearing the dress, labelled as an AI preview. On the glasses the same call takes its photo with the SPECS camera, of your reflection in a real mirror ([lens/README.md](../lens/README.md)).
 
-```sh
-FASHN_API_KEY=… go run .
-```
+Put the key in `demo/.env` (`FASHN_API_KEY=…`, see above) and restart the server; it prints `mirror: FASHN try-on on`.
 
 Without `FASHN_API_KEY` the live mirror still works, but the AI photo is off: the catalog says `tryon.enabled: false`, the mirror says so, and a try-on answers `unavailable` without calling anyone. `FASHN_BASE_URL` points it at another endpoint (default `https://api.fashn.ai`). Stand so the camera sees you from head to knees; a photo where FASHN finds no body comes back as `no_pose`.
 
@@ -125,6 +125,7 @@ POST /api/tryon  {dress, photo}                     → {status: "done", dress, 
 | Path | What |
 | --- | --- |
 | `main.go`, `server.go` | Config, routes, the quote store and order replay, the rehearsal log |
+| `dotenv.go`, `.env.example` | Reads keys and settings from the git-ignored `demo/.env` at start-up; the template to copy |
 | `tryon.go` | The mirror: FASHN try-on client, at most two at a time, and the mapping from its answers to `/api/tryon` outcomes ([docs](https://docs.fashn.ai)) |
 | `checkout.go` | The catalog and its validation, outcome types, and the offline fixture |
 | `ophelia.go` | Ophelia v3 client: store quotes (cached, one drive per dress and size at a time), practice orders, and the mapping from its answers to outcomes ([docs](https://www.opheliaos.com/docs.md) §36–§44) |

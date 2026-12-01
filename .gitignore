@@ -1,3 +1,4 @@
 demo/rehearsals.jsonl
 demo/demo
 .DS_Store
+.env
