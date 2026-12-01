@@ -71,7 +71,7 @@ To serve the glasses or a phone on the same network, add `HOST=0.0.0.0`. The Len
 On the label's size screen, **Try it on in the mirror** brings up a gilded cheval glass beside you. It has two parts:
 
 - **Live:** the glass shows the laptop's webcam like a mirror, with the dress pinned to your shoulders and hips as you move. Pose tracking is MediaPipe's Pose Landmarker, vendored in `web/vendor/mediapipe/` (Apache-2.0), so this works offline and nothing leaves the laptop. It's a flat cut-out laid over you, not a fit. The browser asks for the camera the first time, and the camera turns off when the mirror closes.
-- **Try it on:** one photo of you (cropped 2:3, at most 1296 px tall) and the dress's on-model front photo from `catalog.json` go to [FASHN](https://docs.fashn.ai)'s virtual try-on (`tryon-v1.6`, balanced mode, about 8 s). The glass then shows FASHN's picture of you wearing the dress, labelled as an AI preview. On the glasses the same call takes its photo with the SPECS camera, of your reflection in a real mirror ([lens/README.md](../lens/README.md)).
+- **Try it on:** one photo of you (cropped 2:3, at most 1296 px tall) and the dress's on-model front photo from `catalog.json` go to [FASHN](https://docs.fashn.ai)'s virtual try-on (`tryon-v1.6`, balanced mode). FASHN quotes about 8 s; on December 1 the first try-on took 51 s and the next 14 s. The glass then shows FASHN's picture of you wearing the dress, labelled as an AI preview. On the glasses the same call takes its photo with the SPECS camera, of your reflection in a real mirror ([lens/README.md](../lens/README.md)).
 
 Put the key in `demo/.env` (`FASHN_API_KEY=…`, see above) and restart the server; it prints `mirror: FASHN try-on on`.
 

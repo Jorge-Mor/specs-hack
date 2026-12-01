@@ -40,9 +40,9 @@ Copy this entry when you try something. Add the newest session first.
 - Asked for: "a mirror where the user can try it on and see if they like how it looks on them". Chose both a live overlay and an AI photo, with the laptop webcam and the SPECS camera.
 - What Snap offers: Garment Transfer and Cloth Simulation Try-On are marked "SPECS: not supported". Body tracking is listed for Spectacles with "may not perform optimally". Camera plus internet is publishable through Transparent Permission (prompt plus LED).
 - Browser: MediaPipe Pose Landmarker (lite, vendored, ~20 MB) pins the dress's cut-out to the shoulders and hips. The dress's own photo says where the model's shoulders and hips were, from standard proportions (shoulders 0.18, hips 0.48 of height from the top). With the fake webcam the overlay landed on the body.
-- AI photo: the backend sends the wearer's photo and the dress's on-model photo to FASHN `tryon-v1.6` (`one-pieces`, `return_base64`). The stand-in confirmed the request shape. A real try-on hasn't run yet.
+- AI photo: the backend sends the wearer's photo and the dress's on-model photo to FASHN `tryon-v1.6` (`one-pieces`, `return_base64`). The stand-in confirmed the request shape. With the key (in `demo/.env`), a DVF model's photo came back wearing Sasha in 51 s, then, from the browser mirror's fake webcam, wearing Apollo in 14 s. Both looked convincing: the cut, drape and colour of the dress, on her pose.
 - Lens: `MirrorTryOn.ts` takes a still JPEG with `CameraModule.CaptureSession` on device and encodes the camera texture in Preview (no physical cameras there; the texture is blank). Preview round trip worked; the answer took ~15 s to reach the Lens through `localhost.run`, against 3 s on the server.
-- Next: a FASHN key, then try both mirrors on real people; on the glasses, check a reflection photo shows head to knees.
+- Next: try both mirrors on real people (a webcam, not a studio photo); on the glasses, check a reflection photo shows head to knees.
 
 ### 2026-12-01 · A gala of seven dresses
 

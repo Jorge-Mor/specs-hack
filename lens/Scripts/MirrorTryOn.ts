@@ -139,7 +139,7 @@ export class MirrorTryOn extends BaseScriptComponent {
     const seq = ++this.seq;
     this.state = "fitting";
     this.photoButton.getSceneObject().enabled = false;
-    this.bodyText.text = `Fitting the ${this.dressName}… usually under 10 s.`;
+    this.bodyText.text = `Fitting the ${this.dressName}… usually 15 s, up to a minute.`;
     let out: TryOnResult;
     try {
       out = await this.client.tryOn(this.dressId, await this.photo());

@@ -418,7 +418,7 @@ export class Mirror {
       ctx.fillText(`Fitting the ${this.dress.name}…`, GW / 2, GH / 2 + 40);
       ctx.fillStyle = MUTED;
       ctx.font = `19px ${SANS}`;
-      ctx.fillText(`${Math.floor((performance.now() - this.busySince) / 1000)} s · usually under 10`, GW / 2, GH / 2 + 74);
+      ctx.fillText(`${Math.floor((performance.now() - this.busySince) / 1000)} s · usually 15 s, up to a minute`, GW / 2, GH / 2 + 74);
     } else if (s === "result") {
       // Fit the photo inside the glass, as a photo (not mirrored).
       const img = this.result;
