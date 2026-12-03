@@ -1,38 +1,97 @@
-# SPECS Hack · Brussels ’26
+# The dress in the picture
 
-Preparation for the Snap SPECS hackathon on December 10–11, 2026. Start here for the idea, source material, and the next practice session.
+*Our project for Snap's SPECS hackathon in Brussels, December 10–11, 2026.*
 
-## The dress in the painting
+You see a picture of a dress. You pinch the dress and pull it out of the picture. Now it hangs in front of you. You can turn it around, try it on in a mirror and buy it.
 
-A visitor pinches the hem of a painted dress and pulls it out of the portrait. It peels away as a flat brushstroke, then opens into a garment they can hold. When they turn it around, they discover the pearl buttons on the back. The painting only ever showed the front.
+![Four moments in the glasses version: a dress in a gold frame, the dress pulled out on a hanger, an order with a shopping bag, and Look naming what it sees](media/lens.jpg)
 
-If they want the dress, they turn over the sewn-in label, choose a size, review the price and confirm the order through Ophelia. Build around one real product whose front, back, and available variants match the garment in the Lens. The dress is the leading concept; the exact garment and checkout route are open.
+There are two versions:
 
-For the first rehearsal, a front image and a distinctive back are enough. Success means a new wearer discovers the back on their own. Work on checkout once that interaction feels good.
+- **A web page.** It runs on any computer. Start with this one.
+- **A Lens for the SPECS glasses.** It runs inside Snap's Lens Studio. It has not run on real glasses yet.
 
-## Run the demo
+Here is a [video of the glasses version](media/dress-lens-walkthrough.mp4) (105 seconds, no sound).
 
-```sh
-cd demo && go run .     # then open http://localhost:8026
-```
+## Try it on your computer
 
-This runs the whole interaction in a browser, as a gala: walk a hall of seven portraits (W A S D or the arrow keys, drag to look) and pull any of seven real dresses out of its painting. They're all **Diane von Furstenberg dresses from DVF Belgium**, €450 to €975, each built from DVF's own product photos. Pinch (press and drag) a hem, pull the dress free, turn it to see the back, then turn over the label to pick a size and order. The checkout is an offline fixture by default. With an Ophelia key, `CHECKOUT=store` shows each dress's total from DVF's own checkout, and Confirm places a practice order that charges nothing. Open **Lab** to rehearse failures and simulate the additive display, and **Rehearsal** to time a new wearer. [Details](demo/README.md)
+You need three things: a computer, a web browser, and a free program called Go.
 
-On the label, **Try it on in the mirror** opens a mirror: the laptop webcam with the dress laid over you, live, and with a FASHN key on the server, an AI photo of you wearing it. On the glasses the photo is of your reflection in a real mirror.
+1. **Get Go.** Open [go.dev/dl](https://go.dev/dl/). Download Go and install it.
+2. **Get this project.** On this project's GitHub page, click the green **Code** button. Then click **Download ZIP**. Open the ZIP file. You now have a folder called `specs-hack-main`.
+3. **Open a terminal.** A terminal is a window where you type commands. On a Mac, open the app called **Terminal**. On Windows, open **PowerShell**.
+4. **Go into the demo folder.** Type `cd` and a space. Drag the `demo` folder from inside `specs-hack-main` onto the terminal window. Press **Enter**.
+5. **Start it.** Type this and press **Enter**:
 
-The same gala is built as a Lens in `~/Projects/dress-lens` and runs end to end in Lens Studio's SPECS 27 Preview. It hasn't run on glasses yet. [How to run it](lens/README.md)
+   ```sh
+   go run .
+   ```
 
-## Where things go
+   Wait until you see `open http://localhost:8026`. The first time, this can take a minute. Leave the window open. The program is running now.
+6. **Open the page.** In your web browser, go to this address:
+
+   [http://localhost:8026/?mode=gallery](http://localhost:8026/?mode=gallery)
+
+You are in a dark hall with seven pictures. Each one looks like this when you walk up to it:
+
+![A dark hall with a lit picture of a long purple dress](media/gallery.jpg)
+
+Now play:
+
+1. **Walk.** Press the **up arrow** key to walk forward. Press the **left** and **right arrow** keys to turn.
+2. **Pull a dress out.** Walk up to a picture. Press on the bottom of the dress, hold the mouse button down, and drag. The dress comes out of the picture!
+3. **Turn it.** Drag the dress sideways. Keep going until you see its back. There is a small label there.
+4. **Open the label.** Click the label. Pick a size. Look at the price.
+5. **Buy it (pretend).** Click **Confirm**. Nothing is really bought and no money is spent.
+
+To put everything back, press the **R** key. To stop the program, click the terminal window, hold **Ctrl** and press **C**.
+
+### If it doesn't work
+
+| What you see | What to do |
+| --- | --- |
+| `command not found: go` | Go is not installed yet. Do step 1 again. Then close the terminal and open a new one. |
+| `no such file or directory` | The terminal is in the wrong folder. Do step 4 again. |
+| `address already in use` | The program is already running in another terminal window. Use that one. |
+| The page asks to use your camera | That is the **Look** part. Say yes to try it, or use the address in step 6. |
+| The page is blank | Use Chrome, Edge or Safari, and check that the address is right. |
+
+## What else it can do
+
+- **Look.** Click **Look** at the top of the page. Point your camera at someone's clothes and pull a piece out of the picture. The page can then search for where it is sold. That search needs a Google key ([how to add keys](demo/README.md)).
+- **The mirror.** On a dress's label, click **Try it on in the mirror**. Your camera shows you with the dress laid over you.
+- **Real dresses.** The seven dresses are real ones from [DVF Belgium](https://dvfbelgium.com/en/collections/all-dresses), €450 to €975. The pictures are DVF's own product photos.
+
+## The glasses version
+
+The Lens does the same things for the SPECS glasses. Seven dresses stand in an arc around you in gold frames. You pull one out, and it hangs from a hanger. You order it, and a shopping bag appears. **Look** asks Google's Gemini what you are looking at and then finds it for sale.
+
+Running it takes more set-up: Snap's Lens Studio, the web page's server, and a way for the Lens to reach that server. The Lens Studio project itself is not in this repository. The `lens` folder holds the code, pictures, 3D models and sounds we made for it. [How to run the Lens](lens/README.md)
+
+## What is real and what is pretend
+
+| Part | Real or pretend |
+| --- | --- |
+| The dresses, their prices and their sizes | Real. They come from DVF Belgium's shop. |
+| Buying | Pretend, unless you add a key. With a key it can read the real total from the shop, and it still only places practice orders. |
+| Finding clothes for sale from a camera picture | Built, but it has only been tried with a stand-in for Google's search. |
+| Trying a dress on as an AI photo | Real, with a key for a service called FASHN. |
+| The glasses | Not tried yet. Everything ran in Lens Studio's preview on a computer. |
+
+## Where things are
 
 | I want to… | Open |
 | --- | --- |
+| Understand why we built it this way | [How we got here](how-we-got-here.md) |
 | Know what to do before and during the two days | [Hack day plan](hack-day.md) |
-| Open, run or change the dress Lens | [The dress Lens](lens/README.md) |
-| Rehearse with a new wearer or change the checkout | [Browser rehearsal and backend](demo/README.md) |
-| See how Simon Leon and Isaiah Ballah built ShotScout, or find a prompt to try | [Prompt notebook](prompts.md) |
-| Pick my next practice session or record what worked | [Learning log](learning-log.md) |
-| Set up Lens Studio, connect Codex, look up an API, or check the event schedule | [Brussels developer guide](brussels-guide.md) |
+| Open, run or change the Lens | [The dress Lens](lens/README.md) |
+| Change the web page or the checkout | [Browser rehearsal and backend](demo/README.md) |
+| See what we tried and what happened | [Learning log](learning-log.md) |
+| Find a prompt to try, or see how the ShotScout team built theirs | [Prompt notebook](prompts.md) |
+| Set up Lens Studio, look up an API, or check the event schedule | [Brussels developer guide](brussels-guide.md) |
 
-The guide includes our earlier postcard exercise. The dress concept above is the current direction. Building starts at glasses checkout, Thursday at 11:00, at The Egg, Rue Bara 175. The 09:30 opening covers the rules. Bring the question about reusable code, assets, and an existing commerce backend to the organizers before treating prep work as part of the entry. [Event agenda](https://devevents.specs.com/specshackbrussels26)
+## The event
 
-After a session, add the prompt you actually used and what happened in the learning log. If you would use that prompt again, give it a permanent entry in the prompt notebook.
+Building starts at glasses checkout on Thursday December 10 at 11:00, at The Egg, Rue Bara 175, Brussels. The 09:30 opening covers the rules. Before using any of this in our entry, we ask the organizers what code, pictures and services a team may bring. [Event agenda](https://devevents.specs.com/specshackbrussels26)
+
+After a session, write the prompt you used and what happened in the [learning log](learning-log.md).

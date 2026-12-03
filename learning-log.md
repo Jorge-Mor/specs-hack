@@ -4,12 +4,13 @@
 
 | Status | Practice | How to tell it worked |
 | --- | --- | --- |
-| Half done | Open a SPECS 27 project and connect CLAD | Lens Studio's MCP server built the dress scene in `~/Projects/dress-lens` on November 29. Still to do: Claude Code with the `ls-clad` plugin changes something visible in Preview. [Steps](lens/README.md#working-on-it-with-clad) |
+| Done 2026-12-02 | Open a SPECS 27 project and connect CLAD | CLAD's skills, followed from a clone in `~/Projects/ls-extensions`, rebuilt the Lens over Lens Studio's MCP server, and its five LEAF scenarios pass in Preview. Still to do: install the `ls-clad` plugin in Claude Code. [Steps](lens/README.md#how-clad-was-used) |
 | Done 2026-11-29 | Compile `lens/Scripts` in the Fetch sample | `RecompileTypeScriptTool` reports "TypeScript compilation succeeded!" |
 | To try | Study a ShotScout session | Link one original prompt or session and describe the corresponding behavior you can see in the submission video. |
-| Browser ✓ · Preview ✓ · glasses to try | Pull a dress from a flat portrait | The hem follows the grab, the dress separates, and the painting shows where it came from. |
-| Browser ✓ · Preview ✓ · glasses to try | Rotate, release, and re-grab | A new wearer finds the back detail and can repeat the interaction after reset (pinch the plaque). |
+| Browser ✓ · Preview ✓ · glasses to try | Pull a dress from a flat portrait | The hem follows the grab, the dress separates, and the picture shows where it came from. |
+| Browser ✓ · Preview ✓ · glasses to try | Rotate, release, and re-grab | A new wearer finds the back detail and can repeat the interaction after reset (pinch the hanger). |
 | Browser ✓ · Preview ✓ · glasses to try | Inspect a product label | Available sizes and the total are visible before confirmation. A sold-out option cannot be purchased in the fixture. |
+| Preview ✓ (real Gemini, stand-in for Vision) · glasses to try | Find what you're looking at | Pinching Find it names the things to wear in view. Picking one opens the label on a product, or says why not. |
 | To try | Three new wearers in the browser rehearsal | The rehearsal log says how many saw the back **on their own**. Don't mention the back. |
 | On device | Hand tracking and legibility | A new wearer can find the hem and read the label in the room lighting. Capture what Preview missed. |
 
@@ -19,6 +20,8 @@
 - Which dress can we show accurately from both sides, and which product and size identifiers go with it? **Answered November 30:** DVF Sofia Dress, Signature Red, €615 at [DVF Belgium](https://dvfbelgium.com/en/products/sofia-dress-1) (Shopify; XS and S in stock, M, L and XL sold out), built from DVF's front and back product photos.
 - What physical backing makes the empty patch believable when the dress leaves the painting? **Lead from the optics simulation:** print the portrait with a dark void where the dress is. An additive display can't darken a print, so the virtual dress over a bright print washes out to pink. Over the void it stays vivid, and once it's gone the void reads as a hole. Check this on the glasses.
 - Does the venue Wi-Fi isolate clients, and which HTTPS route will the Lens use to reach the backend?
+- How often does a camera picture of a garment find that garment for sale? Recognition has only run against a stand-in for Google Vision. Try ten garments with a real key and record how many come back exact, closest and not at all.
+- How long does a Remote Service Gateway token last, and does one made in Lens Studio work on the glasses? CLAD's notes say about an hour; ours still worked after 101 minutes. Run the `look-choose` test a few hours after making tokens and record what happens.
 
 ## Session notes
 
@@ -33,6 +36,97 @@ Copy this entry when you try something. Add the newest session first.
 - Observed behavior and evidence (clip, screenshot, or commit)
 - Next change
 ```
+
+### 2026-12-02 · A walk-through video, and what recording it found
+
+- Environment: Lens Studio 5.25.0, signed in. SPECS 27 headless Preview, driven over Lens Studio's MCP server with a simulated hand. Backend as before: fixture checkout, stand-ins for Google Vision and FASHN, Cloudflare quick tunnel. Gemini was the real one.
+- Asked for: "record a video walk through".
+- Made: `~/Projects/dress-lens-walkthrough.mp4`, 105 s, 1080 × 1240, captioned, no sound. It shows the salon, a pull, the hanger, the turn, the label, an order with its bag, hanging the dress back, and Look with Gemini. The mirror isn't in it.
+- How: the Preview capture tool gives about two frames a second, so the video is made of those. Hand-driven moments were driven slowly and sped up, gaps between frames dissolve, and camera moves were captured in 0.7° steps and smoothed with ffmpeg's motion interpolation. Captions were rendered with headless Chrome, because this ffmpeg has no text filter.
+- Found while recording, and fixed:
+  - The nameplate couldn't be pinched to reset: from where you start, the hanging dress is in front of it ("Blocked by GrabVolume_sofia"). Pinching the hanger now hangs the dress back, and `salon-checkout` checks it.
+  - With the backend down at launch, every label said "The shop isn't reachable" until the Lens was restarted. The label now asks again each time it opens without the dresses. Checked by stopping and starting the backend.
+- Found, and not ours to fix:
+  - At 16:15 Lens Studio renewed its sign-in and reset the Lens in every Preview, mid-recording. It scheduled the next renewal 50 minutes later.
+  - A pinch on the small label tag, 2 m away, timed out whenever frames were being captured at the same time. Pausing the capture for the pinch fixed it.
+  - The visible Preview panel was found paused, and LEAF hung for 500 s until it was resumed.
+- A wrong turn: twice the label's "Loading…" was read as a request that never came back. It was the text of a label that had never opened. No such hang was seen.
+- Observed: all five LEAF scenarios passed afterwards (`salon-checkout` 24 s, `salon-mirror` 19 s, `look-find` 12 s, `look-choose` 14 s, `look-reach` 4 s). Gemini still answered at 16:42, 101 minutes after the gateway tokens were made.
+- Next: the scene Jorge asked for next, pulling the person out of a painting as a 3D character who walks and dances with you.
+
+### 2026-12-02 · Generated models and Gemini in the Lens
+
+- Environment: Lens Studio 5.25.0, now signed in to SPECS. SPECS 27 Preview, driven over Lens Studio's MCP server. Remote Service Gateway 4.0.0 with the real Gemini (`gemini-2.5-flash`). Backend: fixture checkout with stand-ins for Google Vision and FASHN, through the same Cloudflare quick tunnel.
+- Asked for: "I signed in to Lens Studio, now use the generated 3D models and Gemini to make it even better".
+- Built:
+  - Three models from SPECS text-to-3D, following `build-mesh`: a gilded frame round each of the seven photographs, a hanger for the pulled dress, and a shopping bag that appears when an order goes through. About 4,000 triangles each, textures baked in.
+  - `lens/Models/fit_frame.js`, which reshapes a generated frame to the photograph.
+  - A nameplate on each frame's bottom rail, in place of the caption underneath.
+  - Gemini in Look, following `specs-ai-remote-service`: it names up to three things to wear in the frame and boxes them, the wearer picks, and the backend looks up that box. Any failure falls back to the middle of the frame.
+  - A generated rehearsal photo (`build-image`) that Look photographs in Preview, which has no camera.
+  - A fifth LEAF scenario, `look-choose`. `salon-checkout` now also checks the hanger and the bag.
+- Observed in Preview:
+  - Look's panel offered "Blue jeans · 1 of 3" about 2 s after the pinch. Gemini gave the same three things in every run: blue jeans, white t-shirt, brown tote bag.
+  - The rehearsal photo cropped to Gemini's boxes shows the jeans and the T-shirt with a small margin.
+  - `salon-checkout` passed in 22 s, `salon-mirror` in 19 s, `look-find` in 12 s, `look-choose` in 14 s, `look-reach` in 5 s.
+  - The start-up log has no errors.
+  - Captures: the frame glows gold round the photograph, the nameplate reads, the Sofia and Sana Two dresses hang from the hanger by their shoulders, and the bag stands beside "Ordered", clear of its text and the Done button.
+- Went wrong on the way:
+  - Installing the gateway package made Lens Studio ask permission for a plugin inside it, at 14:38. The install call never returned, and every scene change failed with "Invalid transition from Immutable to Mutable" until at least 14:52. They worked again at 15:00, we take it because Jorge had answered the prompt.
+  - The package put its whole demo in the scene, microphone recorder included. Deleted, except its credentials object.
+  - Three generated frames had mouldings 15 to 22% of their width, and one was landscape. The fitting script fixed the proportions of the best-looking one.
+  - The first bag came back with nonsense lettering, after "text, logo, lettering" was given as things to avoid. A second, asked for in positive words only, came back plain.
+  - "Polished brass" gave a wooden hanger with a brass hook. Kept.
+  - `VirtualScene` couldn't find a generated model by its path; its asset id worked.
+  - Look's Next button first sat hidden under Find this: a UI Kit flex row only lays out the children that are enabled when it starts.
+  - With the frame on, the caption under Sofia's photograph hid behind Look's panel. The caption moved onto the frame and Look's panel moved 2 cm down.
+  - Driving Preview, a simulated Hover followed by a Pinch pressed Next twice. A Pinch alone pressed it once.
+- Not tested: anything on the glasses, Gemini on a real camera frame, the real Google Vision with Gemini's boxes, the frame rate with seven frames, and how long a gateway token lasts (see the entry above: more than 101 minutes).
+- Not used: voice input, which only runs on the glasses; Gemini Live; image-to-3D.
+- Next: push the Lens to a pair of glasses.
+
+### 2026-12-02 · The Lens, rebuilt with CLAD
+
+- Environment: Lens Studio 5.25.0, SPECS 27 Preview (headless and the visible panel), driven over Lens Studio's MCP server. Backend: fixture checkout with stand-ins for Google Vision and FASHN, through a Cloudflare quick tunnel. Lens Studio was not signed in to SPECS.
+- Asked for: "using CLAD for all of the libraries and such, ours feels super shitty compared to some of the demos out there that use CLAD to its biggest potential".
+- What CLAD is, as used here: a plugin of skills (`ls-clad`) and the MCP server inside Lens Studio. Its skills were followed by hand from a clone; its one-prompt builder wasn't used, because the Lens already existed. It was not installed into Claude Code.
+- Found before changing anything: the project saved on December 1 showed Sofia's dress and painting in all seven frames. Each dress's materials pointed at Sofia's textures on disk.
+- Built:
+  - The label, the mirror and a new Look panel as UI Kit 4.0 frames (flex layout, its buttons and spinner, its spawn animation), following `specs-build-ui`.
+  - Seven photographs on an arc 2.4 m away, in place of the 12.5 m hall. The first pair of paintings used to hang 36° to the side, outside a display that shows 53 × 77 cm at 1.1 m.
+  - 18 cues and a 44 s music loop, synthesised with `build-sfx` and `build-music`. Nobody has heard them: they were checked by duration and level only.
+  - Look: a camera frame to `/api/identify` with a focus the server crops to (`demo/focus.go`), then the label on the match.
+  - Four LEAF scenarios.
+- Observed in Preview:
+  - `salon-checkout` passed in 22 s, `salon-mirror` in 19 s, `look-find` in 7 s, `look-reach` (an avatar with a real arm) in 6 s.
+  - The start-up log has no errors. UI Kit logs warnings of its own: a deprecated text API and "batching retries exhausted".
+  - A dark photograph shows as its lit parts only: frame, dress, skin.
+- Went wrong on the way:
+  - UI Kit's Frame builds its spawn animation once from its host's pose, and by its source would replay it with the old facing after the host is moved. Designed around rather than seen: each panel's Frame sits on a child that never moves, and the script moves the parent.
+  - The simulated hand, opening after a pinch on the "more sizes" chip, pressed the size chip beside it 0.2 s later. Size chips now ignore pinches for a second after they change.
+  - Listing LEAF scenarios hung for 90 s with no error while the visible Preview panel was paused.
+  - A LEAF drag on the hem times out, because the hem stops being pinchable when the dress tears free. The scenarios catch it and check the dress came out.
+  - `localhost.run` changed the tunnel's address within minutes and throttled; a Cloudflare quick tunnel held for the session.
+- Not tested: anything on the glasses, Look with a real camera frame or the real Google Vision, the mirror with the real FASHN, a live total from DVF through the rebuilt label, and how any of it sounds.
+- Not used: CLAD's generated 3D models, Snap's AI gateway and voice input, which need the sign-in; its performance tools.
+- Next: sign in to Lens Studio, then run the four scenarios on a pair of glasses.
+
+### 2026-12-02 · Pull anything the camera sees, and a new look
+
+- Environment: browser rehearsal in headless Chrome with a fake webcam fed from stock photos, and photos dropped onto the page. Backend: fixture checkout, with stand-ins for Google Vision and FASHN (no Google key yet). The Lens wasn't touched.
+- Asked for: recognise what is in front of us, still pull it out of the image, try it on, connect to my camera and buy it, no longer limited to the painting; and make it look beautiful.
+- Finding the garment:
+  - MediaPipe's interactive segmenter (pick the object under a point) was the first choice. On this Mac its GPU path returned an empty mask in Chrome, its CPU path took about 2.8 s a pick, and on a person it picked the whole person, not the shirt. Dropped.
+  - MediaPipe's multiclass selfie segmenter has a "clothes" class. It took about 35 ms a frame on the GPU, and it also found a T-shirt lying on a bed, a shirt on a hanger and a rack of shirts, with nobody wearing them.
+  - That class is one blob for everything worn, so `garment.js` splits it by colour from the point pinched. On a photo of a man in a white T-shirt and black trousers, 761 test points across his clothes gave the T-shirt 654 times, the trousers 81 times, the whole outfit 24 times and a scrap twice. A hoodie over jeans, a dress, a shirt on a hanger and single shirts on a rack also separated.
+- The pull: the frame freezes with a dark gap, and the cut-out becomes a thin sheet in the garment's outline. A body-shaped shell (as the gallery dresses have) looked like a stack of pillows from the side, because the camera only gives one view.
+- The look-up, against the stand-in and real shop pages:
+  - asket.com's page read cleanly: name, maker, $95, the shop's photo and 18 sizes.
+  - Every Shopify shop tried from this Mac answered HTTP 429 "Too many requests" to the server (allbirds, colorfulstandard, sunspel, everlane, kotn and dvfbelgium.com). Patagonia and L.L.Bean answered with a page of a few kilobytes and no product on it, Decathlon with 403. So a shop that turns the server away now still counts if its address looks like a product page: the label says "Price at checkout", and only `CHECKOUT=store` can price it.
+  - The whole flow ran with the fake webcam: pull a T-shirt, exact match, three matches to step through, the mirror (stand-in FASHN was sent `category: tops` and the shop's photo), size, review, order.
+- The look: the gallery is now a dark hall of photographs with the wearer's face in shadow, and the label is an ivory swing tag. Under the additive simulation in Look, the ivory label washes out over a bright scene, as light on light would on the glasses; the Lens keeps its dark label.
+- Not tested: Google Vision itself, a real person on a real webcam, a live total for a found product through Ophelia, and anything on the glasses (Preview has no camera, so Look can't be rehearsed there).
+- Next: put the Google key in `demo/.env` and try ten real garments.
 
 ### 2026-12-01 · A mirror to try the dress on
 
