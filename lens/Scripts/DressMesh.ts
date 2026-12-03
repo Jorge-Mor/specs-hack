@@ -1,6 +1,6 @@
-// Builds the dress at runtime with MeshBuilder: the flat brushstroke and the
-// garment are the same vertices (see DressShape.ts), so pulling the dress out
-// of the painting is a morph, not a model swap.
+// Builds the dress at runtime with MeshBuilder: the dress lying flat in its
+// photograph and the garment are the same vertices (see DressShape.ts), so
+// pulling the dress out of the picture is a morph, not a model swap.
 //
 // MeshBuilder usage follows specs-devs/samples
 // "Industrial Sketch/Assets/Scripts/Render/MeshFactory.ts" (build, then
@@ -8,10 +8,17 @@
 //
 // Scene setup: put this on the dress SceneObject and set dressId to a dress
 // in the catalog (demo/catalog.json). Its scale sets the size in cm.
-// Materials: two-sided with alpha cut-out, on Textures/<id>/painted.png (the
-// dress as paint), front.png and back.png (the product photos).
-import { DressShape, restPeel, Peel } from "./DressShape";
+// Materials: two-sided with alpha cut-out, on Textures/<id>/front.png and
+// back.png (the product photos). The front photo is also what the dress
+// shows while it is still in the picture.
+import { DressShape, restPeel, smoothstep, Peel } from "./DressShape";
 import { SHAPES } from "./DressShapes";
+
+// The hanger model (GeneratedMeshes/DressHanger.glb) is 40 cm across.
+const HANGER_CM = 40;
+// How far above the top of the fabric the hanger's middle sits, in dress
+// heights: its arms then run through the shoulders.
+const HANGER_RISE = 0.03;
 
 const NU = 48; // columns per half
 const NV = 96; // rows from the top of the fabric to the hem
@@ -33,11 +40,11 @@ export class DressMesh extends BaseScriptComponent {
   @input frontMaterial: Material;
   @input backMaterial: Material;
   @input
-  @hint("The front as paint, shown while the dress is still in the painting")
-  paintedMaterial: Material;
-  @input
   @hint("Sewn-in label, a child of this object; shown once the dress is a garment")
   tag: SceneObject;
+  @input
+  @hint("Plain parent of the hanger model, a child of this object; grows in as the dress becomes a garment")
+  hanger: SceneObject;
 
   morph = 0;
   peel: Peel = restPeel();
@@ -98,8 +105,6 @@ export class DressMesh extends BaseScriptComponent {
 
   private apply() {
     for (const s of this.shells) this.rebuildShell(s);
-    // The painted front gives way to the photo as the dress fills out.
-    this.shells[0].visual.mainMaterial = this.morph < 0.4 ? this.paintedMaterial : this.frontMaterial;
     if (this.tag) {
       const tmp = [0, 0, 0];
       this.shape.vertex(Math.PI, this.shape.BACK_TOP + 0.012, this.morph, this.peel, tmp);
@@ -108,6 +113,19 @@ export class DressMesh extends BaseScriptComponent {
       t.setLocalPosition(new vec3(tmp[0], tmp[1], tmp[2] - 0.006));
       t.setLocalRotation(quat.angleAxis(Math.PI, vec3.up()));
       this.tag.enabled = this.morph > 0.6;
+    }
+    // A dress pulled out of its picture hangs from something. The hanger
+    // is as wide as this dress's shoulders, thinner than modelled so it
+    // stays inside the straps, and grows in over the second half of the
+    // morph: a flat dress in a picture has no hanger.
+    const grown = smoothstep(0.5, 1, this.morph);
+    this.hanger.enabled = grown > 0;
+    if (grown > 0) {
+      const across = Math.min(Math.max(2.1 * this.shape.halfWidth(0.07), 0.28), 0.4);
+      const s = (across / HANGER_CM) * grown;
+      const t = this.hanger.getTransform();
+      t.setLocalPosition(new vec3(0, HANGER_RISE, 0));
+      t.setLocalScale(new vec3(s, s, s * 0.6));
     }
   }
 

@@ -3,6 +3,9 @@
 //   GET  /api/catalog                                    -> {dresses, checkout}
 //   POST /api/quote  {dress, size, idempotency_key}      -> Outcome
 //   POST /api/order  {quote_id, idempotency_key, scenario?} -> Outcome
+//   POST /api/tryon  {dress, photo}                      -> TryOnResult
+//   POST /api/identify {photo, focus}                    -> IdentifyResult
+//   GET  /api/image/{id}                                 -> a found product's photo
 // Outcome.status is one of quoted | confirmed | sold_out | declined |
 // price_changed | unknown | failed. Only "confirmed" means bought; "unknown"
 // means an order may exist and must never be retried automatically.
@@ -79,6 +82,38 @@ export interface TryOnResult {
   retryable?: boolean;
 }
 
+// One product POST /api/identify found for sale. Its id works wherever a
+// dress id does (quote, order, try-on) for the next two hours.
+export interface FoundItem extends Product {
+  // "exact": a shop page shows this very picture; "similar": a look-alike.
+  match: string;
+  sizes_known: boolean;
+  // False for a shop that turned the server away: its price shows only at
+  // its own checkout.
+  price_known: boolean;
+}
+
+// "found" carries items, best first. "none" carries Google's guess at what
+// it is. "unavailable" (no Google key on the server) and "failed" carry a
+// message for the wearer.
+export interface IdentifyResult {
+  status: string;
+  items?: FoundItem[];
+  guess?: string;
+  kind?: string;
+  code?: string;
+  message?: string;
+  retryable?: boolean;
+}
+
+// The part of a photo to look at, as fractions of it: centre and size.
+export interface Focus {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 const NO_CONNECTION: Outcome = {
   status: "failed",
   retryable: true,
@@ -99,6 +134,7 @@ export class CheckoutClient extends BaseScriptComponent {
   baseUrl: string = "https://example.trycloudflare.com";
 
   private internetModule: InternetModule = require("LensStudio:InternetModule");
+  private remoteMedia: RemoteMediaModule = require("LensStudio:RemoteMediaModule");
 
   // The dresses on the walls, by id.
   async catalog(): Promise<{ [id: string]: Product } | null> {
@@ -142,6 +178,47 @@ export class CheckoutClient extends BaseScriptComponent {
       print(`CheckoutClient: POST /api/tryon failed: ${e}`);
       return { status: "failed", code: "offline", message: "No connection to the fitting service." };
     }
+  }
+
+  // What is this, and where is it sold? `photo` is a camera frame (a data
+  // URI) and `focus` the part of it to look at: the box Gemini drew round
+  // the thing, or the middle of the frame. The backend crops to it, asks
+  // Google Vision and reads the shop pages. A look-up takes up to 14 s.
+  async identify(photo: string, focus: Focus): Promise<IdentifyResult> {
+    try {
+      const response = await this.internetModule.fetch(`${this.baseUrl}/api/identify`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ photo: photo, focus: focus }),
+      });
+      const data = JSON.parse(await response.text()) as IdentifyResult;
+      if (typeof data.status === "string") return data;
+      return { status: "failed", message: `Recognition sent an unreadable answer (HTTP ${response.status}).` };
+    } catch (e) {
+      print(`CheckoutClient: POST /api/identify failed: ${e}`);
+      return { status: "failed", code: "offline", retryable: true, message: "No connection to recognition." };
+    }
+  }
+
+  // A found product's own photo, fetched through the backend because shops
+  // don't let another site load their pictures. Null if it can't be had.
+  productImage(id: string): Promise<Texture | null> {
+    return new Promise((resolve) => {
+      try {
+        const resource = this.internetModule.makeResourceFromUrl(`${this.baseUrl}/api/image/${encodeURIComponent(id)}`);
+        this.remoteMedia.loadResourceAsImageTexture(
+          resource,
+          (texture) => resolve(texture),
+          (error) => {
+            print(`CheckoutClient: GET /api/image/${id} failed: ${error}`);
+            resolve(null);
+          },
+        );
+      } catch (e) {
+        print(`CheckoutClient: GET /api/image/${id} failed: ${e}`);
+        resolve(null);
+      }
+    });
   }
 
   async order(quoteId: string, scenario: string = ""): Promise<Outcome> {

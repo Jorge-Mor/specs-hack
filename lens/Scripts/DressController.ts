@@ -4,7 +4,7 @@
 //               and inflates into the garment
 //   held      → pinch the skirt and sweep sideways to turn it like a dress on
 //               a rail; the first time its back faces the wearer, the label
-//               wakes up
+//               wakes up; pinch its hanger to hang it back in its picture
 // A pinch released before the tear lets the paint settle back.
 //
 // Turning is done here rather than with InteractableManipulation: its
@@ -16,6 +16,7 @@
 // editor, startPoint on device). Runs in SPECS 27 Preview (Lens Studio 5.25.0).
 import { Interactable } from "InteractionKit.lspkg/Components/Interaction/Interactable/Interactable";
 import { InteractorEvent } from "InteractionKit.lspkg/Core/Interactor/InteractorEvent";
+import { DressAudio } from "./DressAudio";
 import { DressMesh } from "./DressMesh";
 import { LabelCheckout } from "./LabelCheckout";
 import { restPeel, smoothstep } from "./DressShape";
@@ -24,6 +25,9 @@ type Mode = "painting" | "peeling" | "detaching" | "held";
 
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const easeOutBack = (t: number) => 1 + 2.2 * Math.pow(t - 1, 3) + 1.2 * Math.pow(t - 1, 2);
+// How far the hem lifts off the picture while the pointer is on it: enough
+// to see that it is loose, and that it is the thing to pinch.
+const HOVER_LIFT = 0.1;
 
 @component
 export class DressController extends BaseScriptComponent {
@@ -52,8 +56,11 @@ export class DressController extends BaseScriptComponent {
   @hint("Radians of turn per radian of hand sweep seen from the camera")
   turnGain: number = 3.5;
   @input
-  @hint("Interactable on the plaque: a pinch puts the dress back in the painting (reset between judges)")
+  @hint("Interactable on the nameplate: a pinch puts the dress back in its picture (reset between judges)")
   resetButton: Interactable;
+  @input
+  @hint("Interactable round the hanger, on while the dress is held: a pinch hangs the dress back in its picture")
+  hangerHit: Interactable;
 
   private mode: Mode = "painting";
   private grabStart: vec3 | null = null;
@@ -64,9 +71,18 @@ export class DressController extends BaseScriptComponent {
   private yaw = 0;
   private turnStart: vec3 | null = null;
   private turnStartYaw = 0;
+  private hemHovered = false;
 
   onAwake() {
     this.createEvent("OnStartEvent").bind(() => {
+      // The hem lifts and a quiet cue plays when the pointer finds it: on
+      // the glasses there is no cursor change to say it can be pinched.
+      this.hem.onHoverEnter.add(() => {
+        this.hemHovered = true;
+        DressAudio.play("HemHover", 0.7);
+      });
+      this.hem.onHoverExit.add(() => (this.hemHovered = false));
+      this.tagInteractable.onHoverEnter.add(() => DressAudio.play("HemHover", 0.7));
       this.hem.onTriggerStart.add((e: InteractorEvent) => this.onHemStart(e));
       this.hem.onTriggerUpdate.add((e: InteractorEvent) => this.onHemUpdate(e));
       this.hem.onTriggerEnd.add(() => this.onHemRelease());
@@ -76,9 +92,15 @@ export class DressController extends BaseScriptComponent {
       this.grab.onTriggerEnd.add(() => (this.turnStart = null));
       this.grab.onTriggerCanceled.add(() => (this.turnStart = null));
       this.tagInteractable.onTriggerEnd.add(() => {
-        if (this.mode === "held" && this.discovered) this.label.open(this.dress.dressId, this.dress.getSceneObject(), this.camera);
+        if (this.mode !== "held" || !this.discovered) return;
+        this.label.open(this.dress.dressId, this.dress.getSceneObject(), this.camera, this.dress.frontMaterial.mainPass.baseTex);
       });
+      // Two ways back into the picture. The nameplate is on the frame, and
+      // from straight ahead the hanging dress hides it; the hanger is always
+      // in reach.
       this.resetButton.onTriggerEnd.add(() => this.reset(true));
+      this.hangerHit.onHoverEnter.add(() => DressAudio.play("HemHover", 0.7));
+      this.hangerHit.onTriggerEnd.add(() => this.reset(true));
       this.reset(false);
     });
     this.createEvent("UpdateEvent").bind(() => this.onUpdate(getDeltaTime()));
@@ -87,10 +109,11 @@ export class DressController extends BaseScriptComponent {
   // The one dress off its canvas; pulling another sends it back.
   private static current: DressController | null = null;
 
-  // The plaque resets for the next judge (label and all); pulling another
-  // dress only sends this one home and closes its label.
+  // The nameplate and the hanger reset for the next judge (label and all);
+  // pulling another dress only sends this one home and closes its label.
   reset(forNextWearer: boolean) {
     if (DressController.current === this) DressController.current = null;
+    if (this.mode !== "painting") DressAudio.play("DressReturn");
     this.mode = "painting";
     this.discovered = false;
     this.peelVel = 0;
@@ -100,6 +123,7 @@ export class DressController extends BaseScriptComponent {
     // The grab collider would sit in front of the painted hem, so it stays
     // off until the dress is held.
     this.grab.getSceneObject().enabled = false;
+    this.hangerHit.getSceneObject().enabled = false;
     this.hem.getSceneObject().enabled = true;
     this.tagInteractable.getSceneObject().enabled = false;
     this.copyPose(this.paintingAnchor, this.paintingAnchor, 0);
@@ -120,6 +144,7 @@ export class DressController extends BaseScriptComponent {
     DressController.current = this;
     this.mode = "peeling";
     this.grabStart = this.pinchPoint(e);
+    DressAudio.play("FabricPull");
   }
 
   private onHemUpdate(e: InteractorEvent) {
@@ -148,6 +173,7 @@ export class DressController extends BaseScriptComponent {
     if (this.mode !== "held" || !p) return;
     this.turnStart = new vec3(p.x, p.y, p.z);
     this.turnStartYaw = this.yaw;
+    DressAudio.play("TurnSwish");
   }
 
   // Sideways sweep of the pinching hand, as the angle it subtends at the
@@ -169,6 +195,7 @@ export class DressController extends BaseScriptComponent {
     const p = this.dress.peel;
     this.detachFrom = { amount: p.amount, attach: p.attach, pullX: p.pullX, pullY: p.pullY };
     this.hem.getSceneObject().enabled = false;
+    DressAudio.play("TearFree");
   }
 
   private copyPose(from: SceneObject, to: SceneObject, t: number) {
@@ -192,12 +219,17 @@ export class DressController extends BaseScriptComponent {
 
   private onUpdate(dt: number) {
     const peel = this.dress.peel;
-    if (this.mode === "painting" && peel.amount > 0) {
-      this.peelVel += (-140 * peel.amount - 16 * this.peelVel) * dt;
+    // In the picture the hem rests flat, or lifted a little under the
+    // pointer, and springs to whichever it is: back from a pull let go too
+    // early, up when the pointer arrives.
+    const rest = this.hemHovered ? HOVER_LIFT : 0;
+    if (this.mode === "painting" && (peel.amount !== rest || this.peelVel !== 0)) {
+      this.peelVel += (-140 * (peel.amount - rest) - 16 * this.peelVel) * dt;
       peel.amount = Math.max(0, peel.amount + this.peelVel * dt);
-      if (peel.amount < 0.001) {
+      if (Math.abs(peel.amount - rest) < 0.001 && Math.abs(this.peelVel) < 0.02) {
         this.peelVel = 0;
-        this.dress.setShape(0, restPeel());
+        peel.amount = rest;
+        this.dress.setShape(0, rest === 0 ? restPeel() : peel);
       } else {
         this.dress.setShape(0, peel);
       }
@@ -218,12 +250,15 @@ export class DressController extends BaseScriptComponent {
         this.dress.setShape(1, restPeel());
         this.mode = "held";
         this.grab.getSceneObject().enabled = true;
+        this.hangerHit.getSceneObject().enabled = true;
+        DressAudio.play("GarmentSettle");
       }
     }
 
     if (this.mode === "held" && !this.discovered && this.backFacing() > 0.55) {
       this.discovered = true;
       this.tagInteractable.getSceneObject().enabled = true;
+      DressAudio.play("LabelFound");
       print("DressController: back discovered");
     }
   }

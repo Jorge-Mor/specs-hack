@@ -1,92 +1,193 @@
 # The dress Lens
 
-The Lens is built and runs in Lens Studio 5.25.0, in the **`~/Projects/dress-lens`** project (a copy of Snap's Fetch sample with the Fetch content turned off). It's a gala of seven real dresses you can buy from **DVF Belgium**, each in its own portrait, hung where the browser rehearsal hangs them: three down each side of a 5 m wide aisle and one at the far end, 12.5 m ahead (see [demo/README.md](../demo/README.md#the-dresses)). Each dress is built from DVF's own front and back product photos. On December 1 the flow ran in SPECS 27 Preview, driven by Lens Studio's puppet hand:
+The Lens is built and runs in Lens Studio 5.25.0, in the **`~/Projects/dress-lens`** project (a copy of Snap's Fetch sample with the Fetch content turned off). On December 2 it was rebuilt with CLAD, Snap's agent toolkit for Lens Studio: its panels are UI Kit, its sound is generated, it has a camera feature, and it has tests that run in Preview. Later that day, once Lens Studio was signed in, it gained three generated 3D models and Gemini. It has not run on glasses.
 
-1. Walk up to a portrait (the first pair hangs 2.5 m to either side, 3.4 m ahead). Pinch the hem of the painted dress and pull. It tears out of the painting and leaves bare linen behind.
-2. The dress hangs beside its portrait, on the entrance side, 45 cm out from the wall. Pinch it and sweep sideways to turn it.
-3. When its back first faces you, the sewn-in label is there to find. Pinch it.
-4. The label opens about 80 cm in front of you with that dress's name, price and sizes. Sasha's XS and S say sold out and can't be picked.
-5. Choose M. The total comes from the backend; in store mode it's **dvfbelgium.com's own checkout**, read through Ophelia ("SASHA DRESS €725.00" on December 1). Confirm returns the order.
-6. Pull another dress and the first goes back into its painting. Pinching a portrait's brass plaque puts its dress back, so you can reset between judges.
+**This folder is not the whole Lens.** It holds what we made for it: the scripts, tests, pictures, 3D models and sound recipes. The Lens Studio project itself (the scene that wires them together, 400 MB with its packages and cache) lives on Jorge's computer and isn't in this repository; its scene file also holds a sign-in token. To run the Lens you need that project. To rebuild it from this folder, [What's in the scene](#whats-in-the-scene) lists every object and what is wired to what.
 
-In Preview, walk with W A S D or move the camera with `MovePreviewCamera`.
+It does two things:
 
-**The mirror.** On the label's size screen, **Try it on in the mirror** swaps the label for a gilded mirror a metre ahead. Stand in front of a real mirror (full length, so it shows you from head to knees) and pinch **Take photo**. The SPECS camera photographs your reflection, the backend sends it with the dress to FASHN's virtual try-on, and the mirror shows you wearing the dress, labelled as an AI preview. Until then the glass shows what the camera sees. On December 1 this ran in Preview against a stand-in for FASHN; the real FASHN needs `FASHN_API_KEY` on the backend ([demo/README.md](../demo/README.md#try-it-on-the-mirror)). Preview has no physical camera, so there it sends the Preview's camera texture, and the live glass stays blank. Camera plus internet in one Lens needs Snap's Transparent Permission: the wearer gets a prompt, and the LED shows while the camera is in use.
+- **The salon.** Seven real dresses you can buy from **DVF Belgium**, each in its own photograph in a gilded frame, stand in an arc around you. Pull one out, turn it to find its label, try it on in a mirror and order it.
+- **Look.** Look at something to wear and pinch **Find it**. Gemini names the things to wear in view, you pick one, and the Lens looks for where it's sold. The label then opens on the best match, with the same mirror and checkout.
 
-The Lens has not run on glasses yet. The scripts in `Scripts/` are the same files the project uses under `Assets/Dress/Scripts/`. Edit them here and copy them over, or edit them in the project and copy them back.
+On December 2 all of this ran in SPECS 27 Preview, driven by a simulated hand. Gemini was the real one, shown a rehearsal photo because Preview has no camera. The backend was the offline checkout with stand-ins for Google Vision and FASHN.
+
+## What you do
+
+1. The Sofia dress is straight ahead, 2.4 m away, in a gilded frame 95 × 124 cm. The other six are to either side, 28° apart; turn to face them.
+2. Point at a dress's hem. It lifts off the picture a little and a soft cue plays. Pinch it and pull down and across about 20 cm. The dress tears out and comes 40 cm toward you on a wooden hanger, leaving its shape dark in the photograph.
+3. Pinch the dress and sweep sideways to turn it. When its back first faces you, the sewn-in label is there to find, with a chime. Pinch it.
+4. The label opens 1.05 m in front of you: the dress's photo, maker, name and price, then its sizes. Sizes that are sold out are dimmed and can't be pinched. You can move the panel by pinching its edge, and close it with its ✕.
+5. Choose a size. The total comes from the backend; in store mode it's **dvfbelgium.com's own checkout**, read through Ophelia. Review it and pinch **Confirm**. That is the only thing that orders. When the order goes through, a shopping bag appears beside the label and stays until you pinch **Done**.
+6. Pull another dress and the first goes back into its photograph. Pinch the hanger of a dress that is out and it hangs back in its picture, so you can reset between judges. Pinching the nameplate on the frame does the same, but from straight ahead the hanging dress hides it.
+
+**The mirror.** On the label's size screen, **Try it on in the mirror** swaps the label for the mirror panel, 1.1 m ahead. Stand in front of a real mirror (full length, so it shows you from head to knees) and pinch **Take photo**. The SPECS camera photographs your reflection, the backend sends it with the garment to FASHN's virtual try-on, and the panel shows you wearing it, labelled as an AI preview. The real FASHN needs `FASHN_API_KEY` on the backend ([demo/README.md](../demo/README.md#try-it-on-the-mirror)).
+
+**Look.** A small panel sits below your line of sight: "Seen something to wear?". Look at the garment and pinch **Find it**. Nothing is sent until you do, and the panel says the picture goes to Google. It goes there twice:
+
+1. **To Gemini, from the glasses, through Snap's Remote Service Gateway.** Gemini lists up to three things to wear or carry in the frame, the most central first, each with a box around it. One thing is looked up straight away. With more, the panel shows the first ("Blue jeans · 1 of 3 things to wear in view") with **Next** and **Find this**.
+2. **To the backend, with the box of the thing you picked.** The backend crops to the box, asks Google Vision and reads the shop pages ([demo/README.md](../demo/README.md#recognition)).
+
+The label opens on the best match, marked "Exact match" or "Closest match", with **Next match** to step through the others. A product with long size names gets three wide chips and a **›** chip for the next three. Look's panel steps aside while the label or the mirror is open.
+
+Gemini is an extra, not a dependency. With no gateway token, an expired one or no answer in 10 seconds, Look sends the middle of the frame instead, as it did before. If the backend has no Google Vision key but Gemini answered, the panel still says what the thing is.
+
+Camera plus internet in one Lens needs Snap's Transparent Permission: the wearer is asked at launch, and the LED shows while the camera is in use.
 
 All of this was prepared before the event. At the 09:30 opening on Thursday, ask what teams may bring in. Do that before using any of it in the entry (see [hack-day.md](../hack-day.md)).
+
+## Run it
+
+1. Start the backend and give it an HTTPS address. The Lens can't call plain `http://localhost`.
+   ```sh
+   cd demo && go run .                              # offline checkout; keys from demo/.env; http://localhost:8026
+   cloudflared tunnel --url http://localhost:8026   # prints https://….trycloudflare.com
+   ```
+   Quick-tunnel URLs change on every run. Wait about 20 s before opening the new URL. If you look it up too soon, macOS caches "not found" for several minutes. Paste the URL into **DressExperience → CheckoutClient → Base Url** and save. The saved project points at the December 2 tunnel, which is gone. `CHECKOUT=store go run .` reads DVF's own totals (about 25 reads, 10 minutes at start).
+2. Open `~/Projects/dress-lens/DressLens.esproj`. Preview is set to SPECS 27 · Interactive. Mouse hover and click stand in for the hand ray. If the Preview panel says it is paused, resume it.
+3. Make gateway tokens for Gemini (see below), or skip this and Look uses the middle of the frame.
+4. **Reset:** pinch the hanger of the dress that is out.
+
+Look needs `GOOGLE_VISION_API_KEY` on the backend to find where a thing is sold. Without it the panel names the thing, if Gemini answered, or says "Recognition is off".
+
+### Gateway tokens
+
+Gemini is reached through Snap's Remote Service Gateway, which wants a token made from your Lens Studio sign-in. It sits on **RemoteServiceGateway → RemoteServiceGatewayCredentials** in the scene, so it is saved with the project. Never put the project's `Scene.scene` in a public repository.
+
+- **By hand:** in Lens Studio, **Window → Remote Service Gateway Token → Generate**, copy the Google token into the **Google Token** field of `RemoteServiceGatewayCredentials`, and save.
+- **With CLAD:** ask it to generate the Remote Service Gateway tokens. It runs `specs-ai-remote-service/actions/generate-and-assign-tokens.ts`, which fills in all three fields; then save.
+
+CLAD's notes say a token lasts about an hour. Ours lasted longer: made at 15:01 on December 2, they still worked at 16:42, 101 minutes later. We don't know when they stop. To find out whether yours has run out, run the `look-choose` test.
+
+## Tests
+
+Five LEAF scenarios live in `Tests/` (`Assets/Dress/Tests/` in the project). LEAF runs a scenario inside the live Lens with a simulated hand. Open Lens Studio's **LEAF** panel and run them one at a time; each resets the Lens first. They need the backend reachable at `CheckoutClient.baseUrl`. In Preview, Look photographs the rehearsal photo wired to `LookMode` (a generated picture of a woman in a T-shirt and jeans with a bag).
+
+| Scenario | What it proves | December 2, in Preview |
+| --- | --- | --- |
+| `salon-checkout` | Pull Sofia out and it hangs from its hanger. Find the label, choose a size, review, confirm, close, and hang the dress back by its hanger. Choosing a size stops at the review, and the shopping bag only appears once the order is confirmed. | Passed, 24 s |
+| `salon-mirror` | Try it on swaps the label for the mirror; the photo button gets an answer from the backend | Passed, 19 s, against a stand-in for FASHN |
+| `look-find` | Find it opens the label on a match, Look's panel steps aside, Next match changes the product. Passes with or without Gemini. | Passed, 12 s, with Gemini, against a stand-in for Google Vision |
+| `look-choose` | Gemini offers more than one thing to wear, Next steps through each once and comes round, and the one picked is looked up. Fails, saying so, when Gemini doesn't answer. | Passed, 14 s: Gemini offered blue jeans, white t-shirt, brown tote bag |
+| `look-reach` | An avatar with a real arm and head can operate Find it | Passed, 5 s |
+
+## What it's made of
 
 | File | What it does |
 | --- | --- |
 | `Scripts/DressShape.ts` | A dress's shape, the peel and the flat-to-garment morph. It's a line-for-line port of `demo/web/js/shape.js`. |
 | `Scripts/DressShapes.ts` | Every dress's silhouette, generated from the product photos by `demo/tools/dress_from_photos.py` |
-| `Scripts/DressMesh.ts` | Builds both shells of the dress named by `dressId` with `MeshBuilder`. The painted texture shows until the dress fills out, then the photos take over. It also places the label. |
-| `Scripts/DressController.ts` | One per portrait: hem pull, tear-free and flight to its `HeldAnchor`, sweep-to-turn, finding the back, plaque reset. Only one dress is out at a time. |
-| `Scripts/LabelCheckout.ts` | The label's size, total, confirm and outcome screens for whichever dress's label was pinched, built from Text plus colliders |
-| `Scripts/CheckoutClient.ts` | Calls the demo backend with `InternetModule`, including the mirror's `/api/tryon` |
-| `Scripts/MirrorTryOn.ts` | The mirror: live camera on the glass, a still JPEG of the reflection (`CameraModule.CaptureSession` on device, the camera texture in Preview), the try-on call and the result |
-| `Textures/<id>/` | Each dress (`front.png`, `back.png`, `painted.png`), cut out of DVF's photos, and its portrait (`portrait-linen.png`, `portrait-void.png`) and plaque, drawn by `demo/web/js/art.js`; regenerate them at `http://localhost:8026/export.html`. `label-tag.png` is shared. |
+| `Scripts/DressMesh.ts` | Builds both shells of the dress named by `dressId` with `MeshBuilder`, places the label, and sizes the hanger to the dress's shoulders |
+| `Scripts/DressController.ts` | One per photograph: the hem's lift under the pointer, the pull, tear-free and flight to its `HeldAnchor`, sweep-to-turn, finding the back, and hanging the dress back (by its hanger or the nameplate). Only one dress is out at a time. |
+| `Scripts/DressUI.ts` | UI Kit building blocks the three panels share: flex rows, text by role, buttons, images, the panel frame |
+| `Scripts/DressLabelUI.ts`, `DressMirrorUI.ts`, `DressLookUI.ts` | The three panels, as passive views: each is handed what to show and reports what was pinched |
+| `Scripts/LabelCheckout.ts` | The label's logic: sizes, total, confirm and outcome, for a salon dress or for what Look found. Shows the shopping bag while the label says an order went through. |
+| `Scripts/MirrorTryOn.ts` | The mirror's logic: a still JPEG of the reflection (`CameraModule.CaptureSession` on device, the camera texture in Preview), the try-on call and the result |
+| `Scripts/LookMode.ts` | Look's logic: photograph, ask Gemini what there is to wear, offer the choice, look the chosen thing up, open the label on the match or say why not |
+| `Scripts/DressGemini.ts` | Asks Gemini, through the Remote Service Gateway, for the things to wear in a frame and a box round each. Answers nothing rather than fail. |
+| `Scripts/DressCamera.ts` | The one camera request Look and the mirror share. In Preview, Look photographs a rehearsal photo instead. |
+| `Scripts/DressAudio.ts` | The sound bank: `DressAudio.play("TearFree")` from any script, and the looping music |
+| `Scripts/CheckoutClient.ts` | Calls the demo backend with `InternetModule`: catalog, quote, order, try-on, identify, and a found product's photo |
+| `Tests/` | The LEAF scenarios and the steps they share |
+| `Textures/<id>/` | Each dress (`front.png`, `back.png`), cut out of DVF's photos, its photograph (`portrait-void.png`) and its caption (`caption.png`), drawn by `demo/web/js/art.js`; regenerate them at `http://localhost:8026/export.html`. `label-tag.png` is shared. |
+| `Textures/LookRehearsal.jpg` | The generated photo Look photographs in Preview (`Assets/GeneratedImages/` in the project) |
+| `Models/` | The three generated models (`Assets/GeneratedMeshes/` in the project): `GildedFrame.glb`, `DressHanger.glb`, `ShoppingBag.glb`, 2.2 to 2.7 MB each. `fit_frame.js` reshaped the generated frame to fit the photographs. |
+| `Audio/` | The two scripts that generated the sounds and the music. Run them with `node` from a clone of `ls-extensions`; they write WAV files into the project's `Assets/GeneratedSFX/`. |
 
-## Run it
-
-1. Start the backend in store mode and give it an HTTPS address. The Lens can't call plain `http://localhost`.
-   ```sh
-   cd demo && CHECKOUT=store go run .     # keys from demo/.env; http://localhost:8026; reads DVF's total for every in-stock size (~25 reads, ~10 min)
-   cloudflared tunnel --url http://localhost:8026             # prints https://….trycloudflare.com
-   ```
-   Quick-tunnel URLs change on every run. Wait about 20 s before opening the new URL. If you look it up too soon, macOS caches "not found" for several minutes. Cloudflare also rate-limits quick tunnels (HTTP 429); `ssh -R 80:localhost:8026 nokey@localhost.run` gives an HTTPS URL too. Paste the URL into **DressExperience → CheckoutClient → Base Url** and save. The saved project points at the December 1 tunnel, which is gone. Without an Ophelia key, `go run .` serves the offline fixture instead.
-2. Open `~/Projects/dress-lens/DressLens.esproj`. Preview is already set to SPECS 27 · Interactive. Mouse hover and click stand in for the hand ray.
-3. **Reset:** pinch the plaque under a painting.
+The scripts in `Scripts/` and `Tests/` are the same files the project uses under `Assets/Dress/`. Edit them here and copy them over, or edit them in the project and copy them back.
 
 ## What's in the scene
 
 | Object | Role |
 | --- | --- |
-| `Gallery` | Seven `Exhibit_<id>` objects, one per dress, placed and turned to face the aisle. Exhibit-local coordinates put the painting's centre at the origin. |
-| `Exhibit_<id>` | `DressController`, wired to its own children, the shared `LabelCheckout` and the camera. |
-| `Portrait_<id>` | 90 × 120 cm canvas (`Materials/<id>/Portrait.mat` → `portrait-linen.png`), gold frame and plaque (`Plaque.mat`). `PlaqueReset_<id>` is the plaque's hit box. |
-| `PaintingAnchor_<id>` / `HeldAnchor_<id>` | Empty objects that set where the dress sits in the painting (scale = its height there in cm: every wearer is painted 90 cm tall, so a knee-length dress is smaller than a gown) and where it hangs once pulled (4/3 of that, 72 cm to the side and 45 cm out). |
-| `Dress_<id>` | `DressMesh` (`dressId`) builds `dress-front` and `dress-back` at runtime with unlit, two-sided `AlphaTest` materials (`Materials/<id>/Painted`, `Front`, `Back`). The photo already has its studio light, so unlit keeps the real colour. Its children: `HemHit_<id>` (pull target), `GrabVolume_<id>` (turn target, skirt only, so it doesn't cover the label), and `LabelTag_<id>` with `TagQuad_<id>` and `TagHit_<id>`. Collider sizes follow each dress's silhouette. |
-| `LabelPanel` | Background, title, body, `Size0…4`, `Primary`, `Secondary`, `Close`, and `TryOn` (sizes screen only). Hidden until a label is pinched, then placed where the wearer is looking. Size buttons a dress doesn't have are hidden. |
-| `Mirror` | Gilded frame, `LiveGlass` (4:3, `MirrorLive.mat`, the camera), `ResultGlass` (2:3, `MirrorResult.mat`, the try-on photo), `MirrorTitle`, `MirrorBody`, `MirrorPhoto` and `MirrorClose`. Scale 0.6; hidden until **Try it on**. |
-| `DressExperience` | `CheckoutClient`, `LabelCheckout` and `MirrorTryOn` |
+| `Gallery` | Seven `Exhibit_<id>` objects on an arc of radius 240 cm around the start, each turned to face it and scaled to 0.88. Sofia is at 0°, then Sasha and Apollo at 28° left and right, Abigail and Sana Two at 56°, Darrius and Nora at 84°. |
+| `Exhibit_<id>` | `DressController`, wired to its own children, the shared `LabelCheckout` and the camera. Exhibit-local coordinates put the photograph's centre at the origin. |
+| `Portrait_<id>` | 90 × 120 cm canvas (`Materials/<id>/Portrait.mat` → `portrait-void.png`). `Frame_<id>` holds the frame model, 108 × 140 cm, set 2 cm behind the canvas so its backing is hidden. On its bottom rail are `Nameplate_<id>` (a dark plate) and `Plaque_<id>` (the caption, `Materials/<id>/Plaque.mat` → `caption.png`); `PlaqueReset_<id>` is their hit box. |
+| `PaintingAnchor_<id>` / `HeldAnchor_<id>` | Empty objects that set where the dress sits in the photograph (scale = its height there in cm) and where it hangs once pulled: straight out from the photograph, 45 cm, at 4/3 the size. |
+| `Dress_<id>` | `DressMesh` (`dressId`) builds `dress-front` and `dress-back` at runtime with unlit, two-sided `AlphaTest` materials (`Materials/<id>/Front`, `Back`). Its children: `HemHit_<id>` (pull target), `GrabVolume_<id>` (turn target, skirt only, so it doesn't cover the label), `LabelTag_<id>` with `TagQuad_<id>` and `TagHit_<id>`, `Hanger_<id>`, which holds the hanger model, and `HangerHit_<id>`, the box round the hanger that is pinched to hang the dress back. |
+| `LabelPanel` → `LabelFrame` | `DressLabelUI`. The script puts `LabelPanel` in front of the wearer; `LabelFrame` carries the UI Kit Frame and stays at its origin. |
+| `Mirror` → `MirrorFrame` | `DressMirrorUI`, placed the same way |
+| `LookPanel` → `LookFrame` | `DressLookUI`, 1 m ahead and 36 cm down, tilted up 14° |
+| `OrderBag` | Holds the shopping bag model; `LabelCheckout` shows it and keeps it beside the label |
+| `DressExperience` | `CheckoutClient`, `LabelCheckout`, `MirrorTryOn`, `DressAudio` and `LookMode` (with the rehearsal photo) |
+| `RemoteServiceGateway` → `RemoteServiceGatewayCredentials` | The gateway tokens Gemini is called with. The package's demo objects, which arrive with it, were deleted. |
+| `LeafIndex` | Registers the LEAF scenarios |
 
-To add a dress: add it to `demo/catalog.json`, run the tool and the export page, copy `lens/Textures/<id>/` and `Scripts/DressShapes.ts` into the project, duplicate an exhibit's materials under `Materials/<id>/` and point them at the new textures, then build an `Exhibit_<id>` like the others (the browser's `SLOTS` in `demo/web/js/gallery.js` has the wall positions; Lens coordinates are those minus the start, (0, 1.6, 1.0) m, in cm).
+Everything a panel shows is built by its script when the Lens starts, from UI Kit parts: a `Frame`, flex layouts, `Button`s, a `Spinner`. The Hierarchy shows the three hosts and nothing under them until the Lens runs.
+
+To add a dress: add it to `demo/catalog.json`, run the tool and the export page, copy `lens/Textures/<id>/` and `Scripts/DressShapes.ts` into the project, duplicate an exhibit's materials under `Materials/<id>/` and point them at the new textures, then build an `Exhibit_<id>` like the others and give it a place on the arc.
+
+## How CLAD was used
+
+CLAD is a plugin of skills and agents (`ls-clad`, from [ls-extensions](https://github.com/lens-studio-devs/ls-extensions)) plus the MCP server built into Lens Studio. The rebuild followed its skills by hand, from a clone in `~/Projects/ls-extensions`, and drove Lens Studio through the MCP server. Its one-prompt builder wasn't used, because the Lens already existed.
+
+| CLAD skill | What it gave the Lens |
+| --- | --- |
+| `lens-studio-router`, `lens-studio-field-notes` | The readiness check, the rule that the scene is written through one tool, and the check list for "done" |
+| `specs-build-ui` | The three panels in UI Kit 4.0, sized and placed by its spatial design guide: 1.1 m away, dark, light text, targets of 4 to 6 cm |
+| `icon-selector`, `font-selector` | The hanger, camera and focus icons; DM Serif Display for product names |
+| `build-sfx`, `build-music`, `specs-audio` | 18 cues and a 44 s loop, all synthesised, and which of them play in low-latency mode |
+| `build-mesh` | Three models from SPECS text-to-3D: the gilded frame, the hanger and the shopping bag. Its tools measured them, sized the hanger and the bag, and marked which way each faces. |
+| `build-image` | The rehearsal photo, from SPECS text-to-image |
+| `specs-ai-remote-service` | The Remote Service Gateway package, its credentials and tokens, and the Gemini call |
+| `specs-camera`, `specs-internet` | Look's camera request and how a frame is encoded and sent |
+| `scene-construction` | Every scene change of ours, through `VirtualScene` |
+| `specs-preview-interaction`, `verify-preview` | Driving Preview with a simulated hand and judging the captures |
+| `specs-leaf-write-scenarios`, `specs-leaf-run-in-preview` | The five scenarios |
+
+The generated models, the generated photo and Gemini all need Lens Studio signed in to SPECS (profile menu, top right). Still unused: voice input, which only runs on the glasses, Gemini Live, shader and VFX graphs, the performance tools and publishing.
+
+To work on the Lens with CLAD yourself, open the project in Lens Studio, run `claude` in `~/Projects/dress-lens`, then:
+
+```text
+/plugin marketplace add lens-studio-devs/ls-extensions
+/plugin install ls-clad@ls-extensions
+/reload-plugins
+```
+
+`/mcp` should list `lens-studio`. The server listens on `localhost:50040`, and Lens Studio writes the connection details to `.mcp.json` in the project. A useful first prompt: *"Run the LEAF scenario salon-checkout in Preview and show me the Preview panel at each step."*
 
 ## Learned building it
 
-- **Small targets far away don't register.** Hand rays never picked a 7 × 5 cm button at about 1.5 m; a 30 × 20 cm one at the same spot worked. So the label comes to about 80 cm, and every button's collider is a little larger than the quad you see (about 7 × 8 cm for a size chip). At 80% panel scale the chips were too small to pinch.
-- **`InteractableManipulation` won't turn the dress from a distance.** Its one-hand rotation only works with Direct (touch) targeting, and the dress hangs out of reach. `DressController` turns the dress itself: the sideways sweep of the pinching hand, as an angle from the camera, times `turnGain` (3.5). In Preview, three 60 cm sweeps turn it about 180°.
-- **The Preview camera starts pitched 12° down**, so the painting's top is cut off until you look up. On glasses the wearer just looks.
+- **The display fits less than you think.** At 1.1 m it shows 53 × 77 cm. The old hall put the first pair of paintings 36° off to the side, out of view. On an arc each photograph faces you and fits, caption included.
+- **Dark reads as see-through.** Preview simulates the additive display. A dark photograph shows as its lit parts only: the frame, the dress and the wearer's skin. That suits the photographs with a dark void where the dress is. A dress that is mostly dark, such as Apollo's dark floral, shows as its flowers.
+- **A UI Kit Frame remembers the facing it first appeared with.** Its spawn animation is built once from its host's pose; hide it, move the host and show it again, and by UI Kit's source it replays with the old facing. We designed around that without seeing it: each panel's Frame sits on a child that never moves, and the script moves the parent.
+- **Small targets far away don't register.** Hand rays never picked a 7 × 5 cm button at about 1.5 m. So the label comes to 1.05 m, and its chips are 5 cm.
+- **A finger leaving one chip can press the next.** In Preview the simulated hand, opening after a pinch on the **›** chip, pressed the size chip beside it 0.2 s later, which by then showed a different size. The size chips ignore pinches for one second after the sizes change.
+- **`InteractableManipulation` won't turn the dress from a distance.** Its one-hand rotation only works with Direct (touch) targeting, and the dress hangs out of reach. `DressController` turns the dress itself: the sideways sweep of the pinching hand, as an angle from the camera, times `turnGain` (3.5).
 - **Use the hand position to turn, not the hit point.** A plane-cast hit point stops moving once the dress is edge-on, so the turn stalled near 90°. The hand's `startPoint` keeps working.
-- **Dark reads as see-through.** Preview simulates the additive display, so the label woven in dark navy all but vanished. It's ivory now. The label panel stays dark on purpose: its bright text floats and the room shows through behind it.
+- **In Preview, pull across the view, not toward you.** The editor reports where the hand ray meets a plane facing the camera, so a pull straight at the camera moves nothing.
+- **LEAF needs the visible Preview panel running.** While it was paused, listing scenarios hung with no error.
+- **A LEAF drag fails when the thing dragged goes away.** The hem stops being pinchable the moment the dress tears free, partway through the drag. The scenarios catch that and check that the dress came out.
 - **Lens Studio's PBR preset has no alpha test**, so the dress uses the Unlit preset with blend mode `AlphaTest`, which cuts the neckline and straps out cleanly.
+- **The project saved on December 1 showed Sofia's dress in every frame.** Each dress's materials pointed at Sofia's textures on disk. They now point at their own, and the saved files were checked.
+- **Text-to-3D gives the look, not the proportions.** Asked three ways for a slim gilded frame, it gave mouldings 15 to 22% of the frame's width, and one frame came back landscape. `Models/fit_frame.js` keeps the generated frame's corners and stretches the runs between them, so the opening is the photograph's and the moulding is 10 cm.
+- **Naming what you don't want can put it there.** The first shopping bag was asked for with "text, logo, lettering" as things to avoid, and came back with nonsense lettering on its side. Asked again with no list of things to avoid and "smooth blank paper on every side", it came back plain.
+- **"Polished brass" came back as wood.** The hanger has a brass hook and wooden arms. We kept it.
+- **The Remote Service Gateway package brings a demo and a prompt.** Installing it put its whole demo in the scene: a guide panel, examples for five services and a microphone recorder. Lens Studio also asked permission for the token plugin inside it. While that prompt waited, every scene change failed with "Invalid transition from Immutable to Mutable"; answer it first. We deleted the demo and kept its credentials object.
+- **A flex row takes the children it finds enabled when it starts.** UI Kit's `FlexLayout` looks for its items once. A button hidden at that moment is never laid out; shown later, ours sat under its neighbour. Look's one-button and two-button layouts are two rows, switched whole.
+- **Gemini was quick and its boxes were tight.** In Preview the panel changed about 2 s after the pinch. On the rehearsal photo the boxes cropped to the jeans, the T-shirt and the bag with little to spare. The Lens prints the names and boxes, never the picture.
+- **In Preview, a simulated Hover followed by a Pinch pressed a UI Kit button twice.** A Pinch alone pressed it once, and so does LEAF's hand.
+- **A backend that is down at launch no longer needs a restart.** The Lens asked for the dresses once, as it started; if that failed, every label said "The shop isn't reachable" until the Lens was restarted. Now the label asks again each time it opens without the dresses. Checked by stopping the backend, opening a label ("The shop isn't reachable"), starting the backend and opening the label again ("Choose a size").
+- **An open panel blocks what is behind it.** With the label open, pinches aimed at the dress's tag behind it are stopped by the panel. Close the label first.
+- **The nameplate hid behind the dress it resets.** Once the caption moved onto the frame, a dress hanging 40 cm in front covered it from where you start, and the pinch was refused ("Blocked by GrabVolume"). The hanger is now the way back: it is always in view above the dress.
+- **While signed in, Lens Studio resets every Preview when it renews its sign-in.** It did at 16:15, in the middle of a recording, and scheduled the next for 50 minutes later.
 
 ## Check these on the glasses first
 
+- **Fit:** does a framed photograph 2.4 m away, and a dress pulled to 2 m, sit inside the view? From the start the frame is 22° wide and 29° tall; CLAD's guide gives the display as 27° × 39°.
+- **The models:** does gold read as gold on the display, and do seven frames of about 4,000 triangles each cost frame rate?
 - **Pulling the hem:** does it feel connected? On device the pull follows `startPoint` and in the editor `planecastPoint`, as in Snap's pinch-pull recipe. If the pull feels detached, try `targetHitInfo.hit.position`.
 - **Turning:** is `turnGain` right for a real hand? A 20 cm sweep at arm's length should turn the dress about 90°.
-- **The label:** can you read it, and hit its buttons, in the room's light?
+- **The panels:** can you read them, and hit their buttons, in the room's light? Are the label's small lines large enough?
+- **Sound:** are the cues and the music at the right level on the glasses' speakers? Nobody has heard them: they were checked by their levels only.
+- **Look:** Preview's camera shows nothing, so the camera path has never seen a real frame. Which camera does `Right_Color` give, is the middle of its frame where the wearer looks, and how long does a look-up take over the venue's network?
+- **Gemini:** does the gateway token work from the glasses, and for how long? Gemini has seen one generated photo. Does it box the thing you are looking at in a real room, with several people in view?
 - **The mirror:** does a photo of your reflection, taken through the glasses, show enough of you for FASHN (head to knees)? Which still size does the camera offer, and how long does the first capture take?
-- **Fit:** does a held gown fit the field of view from the aisle? The far portrait is 12.5 m away: is the hall too long for the room you're in?
 
 ## The backend from the glasses
 
 `CheckoutClient.baseUrl` must be an HTTPS address the glasses can reach. Plain HTTP needs Experimental APIs, and a Lens that uses them can't be published.
 
-- **Tunnel the laptop.** Used for the Preview run above. It needs no account, but the URL changes on every run.
-- **Deploy `demo/` to an HTTPS host.** It's one Go binary with its assets embedded. Set `CHECKOUT=store` and `OPHELIA_API_KEY` on the host, never in the Lens.
+- **Tunnel the laptop.** Used for the Preview runs. A Cloudflare quick tunnel needs no account, but the URL changes on every run. `ssh -R 80:localhost:8026 nokey@localhost.run` gives an HTTPS URL too; on December 2 it changed its address within minutes and throttled.
+- **Deploy `demo/` to an HTTPS host.** It's one Go binary with its assets embedded. Set `CHECKOUT=store` and the keys on the host, never in the Lens.
 - **Snap Cloud edge function.** The Thursday 15:30 workshop covers calling backends "without running a server of your own". The port is `quote` and `order` from `demo/ophelia.go`, about 150 lines. Keep the server-side quote store and the rule that an `unknown` outcome is never retried.
-
-## Working on it with CLAD
-
-With the project open in Lens Studio, run `claude` in `~/Projects/dress-lens`, then:
-
-```text
-/plugin marketplace add https://github.com/lens-studio-devs/ls-extensions.git
-/plugin install ls-clad@ls-extensions
-/reload-plugins
-```
-
-`/mcp` should list `lens-studio`. The server listens on `localhost:50040`, and Lens Studio writes the connection details to `.mcp.json` in the project. A useful first prompt: *"Run the dress flow in SPECS 27 Preview with PreviewInteractTool: move the camera to (-60, 0, -340) looking at Exhibit_sasha, pull HemHit_sasha 30 cm toward me, sweep GrabVolume_sasha until TagHit_sasha is enabled, pinch TagHit_sasha, pick size M, confirm, then pinch PlaqueReset_sasha. Capture the Preview panel at each step."*
