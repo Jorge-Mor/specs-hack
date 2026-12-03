@@ -178,7 +178,7 @@ Three captioned videos for the team are on Jorge's Desktop: `dress-demo.mp4` (on
 ## Still open
 
 - **The rules.** May we bring code, textures and an existing commerce API? We ask at the 09:30 opening on Thursday.
-- **Rights.** We need the organizers' view on showing DVF's photos, name and models on stage. The dancer avoids the question by being generated; a dancing copy of DVF's model would need DVF and the model to agree.
+- **Rights.** We need the organizers' view on showing DVF's photos, name and models on stage. The dancer avoids the question by being generated; a dancing copy of DVF's model would need DVF and the model to agree. The repository went public on December 2 under the MIT licence, which covers our code and writing. DVF's photos in it stay DVF's.
 - **What only the glasses can answer.** Does the framed dress fit the view, and do the ruffles read? Is the turn speed right with a real hand? Are the panels legible in room light? Is the sound at the right level? Does the camera's frame show what the wearer is looking at, and does Gemini box it? Does a photo of a reflection show head to knees? Does the dancer stand on the real floor, and does she look like a person at arm's length?
 - **The gateway token.** Gemini needs a token made in Lens Studio. CLAD's notes say one lasts about an hour. Ours still worked 157 minutes after it was made; we don't know when it stops, and haven't tried one on the glasses.
 - **New wearers.** The test with three people who haven't seen it hasn't been run, so we don't know whether people find the back on their own.

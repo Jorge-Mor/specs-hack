@@ -100,3 +100,16 @@ Running it takes more set-up: Snap's Lens Studio, the web page's server, and a w
 Building starts at glasses checkout on Thursday December 10 at 11:00, at The Egg, Rue Bara 175, Brussels. The 09:30 opening covers the rules. Before using any of this in our entry, we ask the organizers what code, pictures and services a team may bring. [Event agenda](https://devevents.specs.com/specshackbrussels26)
 
 After a session, write the prompt you used and what happened in the [learning log](learning-log.md).
+
+## Licence
+
+The code and the writing in this repository are ours. You may use them under the [MIT licence](LICENSE): copy them, change them and share them, as long as the licence text stays with them.
+
+Some things here are not ours to give away:
+
+| What | Where | Whose it is |
+| --- | --- | --- |
+| DVF's dress photos, the pictures cut out of them, and the dresses' names | `demo/web/dresses/` and `lens/Textures/<dress>/`. They also show in the pictures and the video in `media/`. | Diane von Furstenberg and DVF Belgium. They are here to show the idea. Ask DVF before you reuse them. |
+| three.js | `demo/web/vendor/three/` | Its authors, under the MIT licence in that folder |
+| MediaPipe and its models | `demo/web/vendor/mediapipe/` | Google, under the Apache 2.0 licence in that folder |
+| Generated 3D models and pictures | `lens/Models/*.glb`, `lens/Textures/LookRehearsal.jpg` and `lens/Textures/dancer/reference.png` | We made them with Snap's generators in Lens Studio. Check Snap's terms before you reuse them. |
