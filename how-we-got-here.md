@@ -136,7 +136,19 @@ Jorge signed in to Lens Studio and asked for the generated 3D models and Gemini 
 - **A shopping bag.** Confirming an order changed some text. Now a generated bag appears beside the label, and stays until you pinch Done.
 - **Gemini says what you're looking at.** Look used to send the middle of the camera's frame and hope the garment was there. Gemini now runs first, from the glasses through Snap's gateway. It names up to three things to wear and draws a box round each. You pick one, and our backend looks up that box. Without Gemini the Lens falls back to the middle of the frame.
 
-Gemini answered for real in Preview, in about two seconds, on a generated photo of a woman in a T-shirt and jeans with a bag; Preview has no camera. Five tests now pass. None of this has run on the glasses.
+Gemini answered for real in Preview, in about two seconds, on a generated photo of a woman in a T-shirt and jeans with a bag; Preview has no camera. Five tests passed. None of this has run on the glasses.
+
+### 10. The person in the picture (December 2)
+
+Jorge asked whether the person in a painting could be pulled out too, "made real and animated", to "dance or walk with me". She can.
+
+- **A picture becomes a figure.** Snap's image-to-3D turns a full-length picture of a person into a 3D figure, back included, in about two minutes. The figure is a statue.
+- **We gave the statue a skeleton.** Lens Studio can't, and Snap's toolkit needs Blender for it. A script of ours reads the figure's outline, places seventeen joints and ties the surface to them. A second figure, who stood quite differently, needed two fixes to it; it now rigs both.
+- **She moves without animation files.** Standing, walking and dancing are sums of sine waves in a script, so she can walk at any speed, stop mid-step and turn towards you.
+- **She is made up.** The dress photographs show DVF's model, a real person. Making her dance is not ours to decide, so the dancer's picture was generated, and she has her own eighth frame.
+- **She wears ivory and gold.** The first dancer wore red and had dark hair, and the display showed the room through her.
+
+In Preview you pull her out of her frame, she steps down to the floor at 165 cm, dances, walks after you when you move away, and goes back when you pinch her nameplate. A sixth test covers it. The floor's height is a guess until it runs on the glasses.
 
 ## What stayed constant
 
@@ -159,15 +171,16 @@ Gemini answered for real in Preview, in about two seconds, on a generated photo 
 | Looking a garment up | Works against a stand-in for Google Vision | Gemini names and boxes the things in a rehearsal photo; the shop look-up runs against the stand-in. Two tests cover it. | Not tried |
 | Gilded frames, hanger, shopping bag | Not in the browser | Shown; a test covers the hanger and the bag | Not tried |
 | Sound | Works | Plays; nobody has heard it | Not tried |
+| The dancer: out of her picture, dancing, walking after you | Not in the browser | Works; a test covers it | Not tried |
 
-Three captioned videos for the team are on Jorge's Desktop: `dress-demo.mp4` (one dress, 61 s), `dress-gala-demo.mp4` (84 s) and `dress-mirror-demo.mp4` (56 s). A walk-through of the Lens, recorded from Preview on December 2, is at `~/Projects/dress-lens-walkthrough.mp4` (105 s, no sound).
+Three captioned videos for the team are on Jorge's Desktop: `dress-demo.mp4` (one dress, 61 s), `dress-gala-demo.mp4` (84 s) and `dress-mirror-demo.mp4` (56 s). A walk-through of the Lens, recorded from Preview on December 2, is in the repository at `media/dress-lens-walkthrough.mp4` (105 s, no sound). It was recorded before the dancer.
 
 ## Still open
 
 - **The rules.** May we bring code, textures and an existing commerce API? We ask at the 09:30 opening on Thursday.
-- **Rights.** We need the organizers' view on showing DVF's photos, name and models on stage.
-- **What only the glasses can answer.** Does the framed dress fit the view, and do the ruffles read? Is the turn speed right with a real hand? Are the panels legible in room light? Is the sound at the right level? Does the camera's frame show what the wearer is looking at, and does Gemini box it? Does a photo of a reflection show head to knees?
-- **The gateway token.** Gemini needs a token made in Lens Studio. CLAD's notes say one lasts about an hour. Ours still worked 101 minutes after it was made; we don't know when it stops, and haven't tried one on the glasses.
+- **Rights.** We need the organizers' view on showing DVF's photos, name and models on stage. The dancer avoids the question by being generated; a dancing copy of DVF's model would need DVF and the model to agree.
+- **What only the glasses can answer.** Does the framed dress fit the view, and do the ruffles read? Is the turn speed right with a real hand? Are the panels legible in room light? Is the sound at the right level? Does the camera's frame show what the wearer is looking at, and does Gemini box it? Does a photo of a reflection show head to knees? Does the dancer stand on the real floor, and does she look like a person at arm's length?
+- **The gateway token.** Gemini needs a token made in Lens Studio. CLAD's notes say one lasts about an hour. Ours still worked 157 minutes after it was made; we don't know when it stops, and haven't tried one on the glasses.
 - **New wearers.** The test with three people who haven't seen it hasn't been run, so we don't know whether people find the back on their own.
 - **A real person in the mirror.** Both mirror modes have only seen studio and stock photos.
 - **Real recognition.** Nobody has run a real garment through Google Vision yet, so we don't know how often it finds the product.

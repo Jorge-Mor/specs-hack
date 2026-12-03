@@ -66,6 +66,10 @@ To put everything back, press the **R** key. To stop the program, click the term
 
 The Lens does the same things for the SPECS glasses. Seven dresses stand in an arc around you in gold frames. You pull one out, and it hangs from a hanger. You order it, and a shopping bag appears. **Look** asks Google's Gemini what you are looking at and then finds it for sale.
 
+There is an eighth frame too, with a person in it. Pull her out and she steps down to the floor, as tall as a real person. She dances, and she walks after you when you walk away. She is not a real person: a computer made her picture, and we turned the picture into a 3D figure.
+
+![The dancer in her frame, stepping out of it, and dancing in the room](media/dancer.jpg)
+
 Running it takes more set-up: Snap's Lens Studio, the web page's server, and a way for the Lens to reach that server. The Lens Studio project itself is not in this repository. The `lens` folder holds the code, pictures, 3D models and sounds we made for it. [How to run the Lens](lens/README.md)
 
 ## What is real and what is pretend
@@ -76,6 +80,7 @@ Running it takes more set-up: Snap's Lens Studio, the web page's server, and a w
 | Buying | Pretend, unless you add a key. With a key it can read the real total from the shop, and it still only places practice orders. |
 | Finding clothes for sale from a camera picture | Built, but it has only been tried with a stand-in for Google's search. |
 | Trying a dress on as an AI photo | Real, with a key for a service called FASHN. |
+| The dancer | Made up. A computer drew her and built her; nobody posed for it. |
 | The glasses | Not tried yet. Everything ran in Lens Studio's preview on a computer. |
 
 ## Where things are

@@ -11,6 +11,7 @@
 | Browser ✓ · Preview ✓ · glasses to try | Rotate, release, and re-grab | A new wearer finds the back detail and can repeat the interaction after reset (pinch the hanger). |
 | Browser ✓ · Preview ✓ · glasses to try | Inspect a product label | Available sizes and the total are visible before confirmation. A sold-out option cannot be purchased in the fixture. |
 | Preview ✓ (real Gemini, stand-in for Vision) · glasses to try | Find what you're looking at | Pinching Find it names the things to wear in view. Picking one opens the label on a product, or says why not. |
+| Preview ✓ · glasses to try | Pull the person out of a picture | She steps down to the floor at her real height, dances, walks after you when you move away, and goes back when you pinch her nameplate. |
 | To try | Three new wearers in the browser rehearsal | The rehearsal log says how many saw the back **on their own**. Don't mention the back. |
 | On device | Hand tracking and legibility | A new wearer can find the hem and read the label in the room lighting. Capture what Preview missed. |
 
@@ -21,7 +22,9 @@
 - What physical backing makes the empty patch believable when the dress leaves the painting? **Lead from the optics simulation:** print the portrait with a dark void where the dress is. An additive display can't darken a print, so the virtual dress over a bright print washes out to pink. Over the void it stays vivid, and once it's gone the void reads as a hole. Check this on the glasses.
 - Does the venue Wi-Fi isolate clients, and which HTTPS route will the Lens use to reach the backend?
 - How often does a camera picture of a garment find that garment for sale? Recognition has only run against a stand-in for Google Vision. Try ten garments with a real key and record how many come back exact, closest and not at all.
-- How long does a Remote Service Gateway token last, and does one made in Lens Studio work on the glasses? CLAD's notes say about an hour; ours still worked after 101 minutes. Run the `look-choose` test a few hours after making tokens and record what happens.
+- How long does a Remote Service Gateway token last, and does one made in Lens Studio work on the glasses? CLAD's notes say about an hour; ours still worked after 157 minutes. Run the `look-choose` test a few hours after making tokens and record what happens.
+- Where is the floor? The dancer stands 155 cm below where the wearer's head was at launch. On the glasses, try `specs-world-query` to find the real floor, and record whether her feet meet it.
+- May a real person's picture be used for the dancer? Ours is generated. Ask DVF before making their model dance.
 
 ## Session notes
 
@@ -36,6 +39,24 @@ Copy this entry when you try something. Add the newest session first.
 - Observed behavior and evidence (clip, screenshot, or commit)
 - Next change
 ```
+
+### 2026-12-02 · The person in the picture
+
+- Environment: Lens Studio 5.25.0, signed in. SPECS 27 Preview, driven over Lens Studio's MCP server. SPECS text-to-image and image-to-3D. No Blender on this Mac.
+- Asked for: "grab a physical person off that painting and also make them real and animated… dance or walk with me in this AR world".
+- Prompt for her picture: "Full-length studio photograph of a young woman dancer with a silver-blonde bob haircut, wearing a bright ivory sleeveless jumpsuit with wide straight trousers, a gold belt and gold flat shoes, a sharp detailed face with a warm smile, standing straight and facing the camera in an A-pose, arms held away from her body with relaxed open hands, feet apart, whole body visible from the top of her head to her shoes, plain dark grey studio background, soft even lighting". The cut-out of that picture went to image-to-3D as the reference.
+- Observed: the figure came back in about two minutes, 7,800 triangles, with a believable back. `lens/Models/rig_person.js` rigged it in 0.1 s, and Lens Studio imported the result with a `Skin` and seventeen joints. In Preview she came out of her frame, stood 165 cm tall on the assumed floor, danced, stopped and started on a pinch, stepped back from a camera 55 cm from her, and went back into the picture. Following was watched with the first figure: the camera moved 3.5 m away, and she walked 160 cm and stopped 1.9 m from it. All six LEAF scenarios passed with the figure now in the Lens: `dancer-out` 15 s, `salon-checkout` 24 s, `salon-mirror` 20 s, `look-find` 13 s, `look-choose` 15 s, `look-reach` 5 s.
+- Tried on the way: five pictures, four of them turned into figures. A red dress: her legs were together, and she wasn't rigged. A red jumpsuit with dark hair: rigged and animated well, but the display showed the room through her and her eyes were smudges. A cartoon figure with a big head: the clearest face, but not tried, because the script assumes adult proportions. An oil painting: left as a picture. The ivory jumpsuit is the one in the Lens.
+- Went wrong on the way:
+  - Weighting each vertex by its distance to the bones let an arm pull the torso beside it. Giving each vertex to one bone and then spreading along the surface fixed it.
+  - The second figure leaned and held her arms almost level. The script took an arm for her body's middle, and put her shoulder joints out by her hands. It now finds the middle at the hips and the head, and keeps shoulders a shoulder's width from it.
+  - Copies of another exhibit's materials carried the original's id inside the file, and Lens Studio couldn't find them.
+  - A pinch released away from where it began arrives as a different event, `onTriggerEndOutside`. Without it the dancer stayed half out of her canvas. The dresses had the same gap and got the same fix.
+  - The visible Preview was paused again, and LEAF hung for 300 s. After resuming, the next run was cancelled and the one after hung too; running `look-reach` cleared it.
+  - While removing a test server, a too-broad `pkill` stopped both backend services for about a minute.
+- Not tested: anything on the glasses. The floor is a guess. A pull toward yourself, which Preview can't express. Her face up close on the display. Frame rate. Whether she walks through furniture: she does, nothing stops her.
+- Not built: a floor found with `specs-world-query`, a shadow under her feet, music she keeps time with, a second dance.
+- Next: put it on glasses, and decide whether the person should come out of the dress photographs themselves, which needs DVF's say-so.
 
 ### 2026-12-02 · A walk-through video, and what recording it found
 

@@ -87,10 +87,14 @@ export class DressController extends BaseScriptComponent {
       this.hem.onTriggerUpdate.add((e: InteractorEvent) => this.onHemUpdate(e));
       this.hem.onTriggerEnd.add(() => this.onHemRelease());
       this.hem.onTriggerCanceled.add(() => this.onHemRelease());
+      // A pull ends away from the hem, so the release usually arrives as
+      // "outside": without this a dress let go early stayed curled.
+      this.hem.onTriggerEndOutside.add(() => this.onHemRelease());
       this.grab.onTriggerStart.add((e: InteractorEvent) => this.onTurnStart(e));
       this.grab.onTriggerUpdate.add((e: InteractorEvent) => this.onTurnUpdate(e));
       this.grab.onTriggerEnd.add(() => (this.turnStart = null));
       this.grab.onTriggerCanceled.add(() => (this.turnStart = null));
+      this.grab.onTriggerEndOutside.add(() => (this.turnStart = null));
       this.tagInteractable.onTriggerEnd.add(() => {
         if (this.mode !== "held" || !this.discovered) return;
         this.label.open(this.dress.dressId, this.dress.getSceneObject(), this.camera, this.dress.frontMaterial.mainPass.baseTex);

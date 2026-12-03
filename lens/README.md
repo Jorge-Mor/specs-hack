@@ -4,10 +4,11 @@ The Lens is built and runs in Lens Studio 5.25.0, in the **`~/Projects/dress-len
 
 **This folder is not the whole Lens.** It holds what we made for it: the scripts, tests, pictures, 3D models and sound recipes. The Lens Studio project itself (the scene that wires them together, 400 MB with its packages and cache) lives on Jorge's computer and isn't in this repository; its scene file also holds a sign-in token. To run the Lens you need that project. To rebuild it from this folder, [What's in the scene](#whats-in-the-scene) lists every object and what is wired to what.
 
-It does two things:
+It does three things:
 
 - **The salon.** Seven real dresses you can buy from **DVF Belgium**, each in its own photograph in a gilded frame, stand in an arc around you. Pull one out, turn it to find its label, try it on in a mirror and order it.
 - **Look.** Look at something to wear and pinch **Find it**. Gemini names the things to wear in view, you pick one, and the Lens looks for where it's sold. The label then opens on the best match, with the same mirror and checkout.
+- **The dancer.** An eighth frame holds a picture of a person. Pull her out and she steps down to the floor at her real height, dances, and walks after you.
 
 On December 2 all of this ran in SPECS 27 Preview, driven by a simulated hand. Gemini was the real one, shown a rehearsal photo because Preview has no camera. The backend was the offline checkout with stand-ins for Google Vision and FASHN.
 
@@ -33,6 +34,20 @@ Gemini is an extra, not a dependency. With no gateway token, an expired one or n
 
 Camera plus internet in one Lens needs Snap's Transparent Permission: the wearer is asked at launch, and the LED shows while the camera is in use.
 
+**The dancer.** Turn right, past the last dress, to the eighth frame: "The Dancer". She is a generated person, not DVF's model (see [why](#the-dancer-is-generated-not-dvfs-model)).
+
+1. Point at her and she looks at you. Pinch her and pull about 20 cm. She swells out of the canvas as you pull; let go early and she sinks back.
+2. Past 20 cm she steps out, down to the floor 75 cm in front of her frame, and grows from 88 cm to 165 cm. The frame is left empty.
+3. She turns to face you and dances. Pinch her to stop her, and again to start her.
+4. Walk more than 2.8 m away and she walks after you, stopping 1.9 m short. Walk into her and she steps back.
+5. Pinch the nameplate on her frame and she goes back into the picture.
+
+She is one mesh from SPECS image-to-3D, which arrives as a statue. `Models/rig_person.js` gives it a skeleton, and `DancerController` moves that skeleton with sums of sine waves, so there are no animation files. The floor is assumed to be 155 cm below where your head was when the Lens started.
+
+### The dancer is generated, not DVF's model
+
+The seven photographs show DVF's model, a real person. Turning her into a figure that walks and dances goes beyond showing a shop's photo of its dress, and nobody has asked her or DVF. So the dancer is made up: SPECS text-to-image made her picture, and image-to-3D made the figure from it. The same steps work on any full-length picture with the arms clear of the body. Before using a real person's picture, ask them.
+
 All of this was prepared before the event. At the 09:30 opening on Thursday, ask what teams may bring in. Do that before using any of it in the entry (see [hack-day.md](../hack-day.md)).
 
 ## Run it
@@ -56,19 +71,20 @@ Gemini is reached through Snap's Remote Service Gateway, which wants a token mad
 - **By hand:** in Lens Studio, **Window → Remote Service Gateway Token → Generate**, copy the Google token into the **Google Token** field of `RemoteServiceGatewayCredentials`, and save.
 - **With CLAD:** ask it to generate the Remote Service Gateway tokens. It runs `specs-ai-remote-service/actions/generate-and-assign-tokens.ts`, which fills in all three fields; then save.
 
-CLAD's notes say a token lasts about an hour. Ours lasted longer: made at 15:01 on December 2, they still worked at 16:42, 101 minutes later. We don't know when they stop. To find out whether yours has run out, run the `look-choose` test.
+CLAD's notes say a token lasts about an hour. Ours lasted longer: made at 15:01 on December 2, they still worked at 17:38, 157 minutes later. We don't know when they stop. To find out whether yours has run out, run the `look-choose` test.
 
 ## Tests
 
-Five LEAF scenarios live in `Tests/` (`Assets/Dress/Tests/` in the project). LEAF runs a scenario inside the live Lens with a simulated hand. Open Lens Studio's **LEAF** panel and run them one at a time; each resets the Lens first. They need the backend reachable at `CheckoutClient.baseUrl`. In Preview, Look photographs the rehearsal photo wired to `LookMode` (a generated picture of a woman in a T-shirt and jeans with a bag).
+Six LEAF scenarios live in `Tests/` (`Assets/Dress/Tests/` in the project). LEAF runs a scenario inside the live Lens with a simulated hand. Open Lens Studio's **LEAF** panel and run them one at a time; each resets the Lens first. They need the backend reachable at `CheckoutClient.baseUrl`, except `dancer-out`. In Preview, Look photographs the rehearsal photo wired to `LookMode` (a generated picture of a woman in a T-shirt and jeans with a bag).
 
 | Scenario | What it proves | December 2, in Preview |
 | --- | --- | --- |
 | `salon-checkout` | Pull Sofia out and it hangs from its hanger. Find the label, choose a size, review, confirm, close, and hang the dress back by its hanger. Choosing a size stops at the review, and the shopping bag only appears once the order is confirmed. | Passed, 24 s |
-| `salon-mirror` | Try it on swaps the label for the mirror; the photo button gets an answer from the backend | Passed, 19 s, against a stand-in for FASHN |
-| `look-find` | Find it opens the label on a match, Look's panel steps aside, Next match changes the product. Passes with or without Gemini. | Passed, 12 s, with Gemini, against a stand-in for Google Vision |
-| `look-choose` | Gemini offers more than one thing to wear, Next steps through each once and comes round, and the one picked is looked up. Fails, saying so, when Gemini doesn't answer. | Passed, 14 s: Gemini offered blue jeans, white t-shirt, brown tote bag |
+| `salon-mirror` | Try it on swaps the label for the mirror; the photo button gets an answer from the backend | Passed, 20 s, against a stand-in for FASHN |
+| `look-find` | Find it opens the label on a match, Look's panel steps aside, Next match changes the product. Passes with or without Gemini. | Passed, 13 s, with Gemini, against a stand-in for Google Vision |
+| `look-choose` | Gemini offers more than one thing to wear, Next steps through each once and comes round, and the one picked is looked up. Fails, saying so, when Gemini doesn't answer. | Passed, 15 s: Gemini offered blue jeans, white t-shirt, brown tote bag |
 | `look-reach` | An avatar with a real arm and head can operate Find it | Passed, 5 s |
+| `dancer-out` | Pull the dancer out: she is whole, 165 cm tall and on the floor. She dances, a pinch stops and starts her, she walks after a wearer who is too far away, and the nameplate sends her back flat into her picture. | Passed, 15 s |
 
 ## What it's made of
 
@@ -90,7 +106,9 @@ Five LEAF scenarios live in `Tests/` (`Assets/Dress/Tests/` in the project). LEA
 | `Tests/` | The LEAF scenarios and the steps they share |
 | `Textures/<id>/` | Each dress (`front.png`, `back.png`), cut out of DVF's photos, its photograph (`portrait-void.png`) and its caption (`caption.png`), drawn by `demo/web/js/art.js`; regenerate them at `http://localhost:8026/export.html`. `label-tag.png` is shared. |
 | `Textures/LookRehearsal.jpg` | The generated photo Look photographs in Preview (`Assets/GeneratedImages/` in the project) |
-| `Models/` | The three generated models (`Assets/GeneratedMeshes/` in the project): `GildedFrame.glb`, `DressHanger.glb`, `ShoppingBag.glb`, 2.2 to 2.7 MB each. `fit_frame.js` reshaped the generated frame to fit the photographs. |
+| `Scripts/DancerController.ts` | The dancer: the pull, the step out of the picture, standing, walking and dancing as sums of sines, following the wearer, and going back |
+| `Models/` | The generated models (`Assets/GeneratedMeshes/` in the project). From SPECS text-to-3D: `GildedFrame.glb`, `DressHanger.glb`, `ShoppingBag.glb`, 2.2 to 2.7 MB each; `fit_frame.js` reshaped the generated frame to fit the photographs. From SPECS image-to-3D: `DancerSource.glb`, the dancer as she arrived. `rig_person.js` gave her a skeleton: `node rig_person.js DancerSource.glb Dancer.glb` makes the `Dancer.glb` the Lens uses, 6.4 MB. |
+| `Textures/dancer/` | `reference.png`, the generated picture the dancer was made from; `backdrop.png`, the studio wall in her frame; `caption.png`, her nameplate |
 | `Audio/` | The two scripts that generated the sounds and the music. Run them with `node` from a clone of `ls-extensions`; they write WAV files into the project's `Assets/GeneratedSFX/`. |
 
 The scripts in `Scripts/` and `Tests/` are the same files the project uses under `Assets/Dress/`. Edit them here and copy them over, or edit them in the project and copy them back.
@@ -99,8 +117,9 @@ The scripts in `Scripts/` and `Tests/` are the same files the project uses under
 
 | Object | Role |
 | --- | --- |
-| `Gallery` | Seven `Exhibit_<id>` objects on an arc of radius 240 cm around the start, each turned to face it and scaled to 0.88. Sofia is at 0°, then Sasha and Apollo at 28° left and right, Abigail and Sana Two at 56°, Darrius and Nora at 84°. |
+| `Gallery` | Eight `Exhibit_<id>` objects on an arc of radius 240 cm around the start, each turned to face it and scaled to 0.88. Sofia is at 0°, then Sasha and Apollo at 28° left and right, Abigail and Sana Two at 56°, Darrius and Nora at 84°. The dancer is at 112° to the right. |
 | `Exhibit_<id>` | `DressController`, wired to its own children, the shared `LabelCheckout` and the camera. Exhibit-local coordinates put the photograph's centre at the origin. |
+| `Exhibit_dancer` | `DancerController`. `Portrait_dancer` is built like the others, with `Materials/dancer/Portrait.mat` → `backdrop.png`. `PaintedAnchor_dancer` is where her feet are in the picture. `Figure_dancer` is what the script moves: under it, `FigureBody_dancer` (squashed flat while she is a picture) holds `Dancer`, an instance of `Dancer.glb` with its `Skin` and seventeen joints, and `FigureHit_dancer` is the 50 × 100 × 24 cm box you pinch. |
 | `Portrait_<id>` | 90 × 120 cm canvas (`Materials/<id>/Portrait.mat` → `portrait-void.png`). `Frame_<id>` holds the frame model, 108 × 140 cm, set 2 cm behind the canvas so its backing is hidden. On its bottom rail are `Nameplate_<id>` (a dark plate) and `Plaque_<id>` (the caption, `Materials/<id>/Plaque.mat` → `caption.png`); `PlaqueReset_<id>` is their hit box. |
 | `PaintingAnchor_<id>` / `HeldAnchor_<id>` | Empty objects that set where the dress sits in the photograph (scale = its height there in cm) and where it hangs once pulled: straight out from the photograph, 45 cm, at 4/3 the size. |
 | `Dress_<id>` | `DressMesh` (`dressId`) builds `dress-front` and `dress-back` at runtime with unlit, two-sided `AlphaTest` materials (`Materials/<id>/Front`, `Back`). Its children: `HemHit_<id>` (pull target), `GrabVolume_<id>` (turn target, skirt only, so it doesn't cover the label), `LabelTag_<id>` with `TagQuad_<id>` and `TagHit_<id>`, `Hanger_<id>`, which holds the hanger model, and `HangerHit_<id>`, the box round the hanger that is pinched to hang the dress back. |
@@ -132,7 +151,7 @@ CLAD is a plugin of skills and agents (`ls-clad`, from [ls-extensions](https://g
 | `specs-camera`, `specs-internet` | Look's camera request and how a frame is encoded and sent |
 | `scene-construction` | Every scene change of ours, through `VirtualScene` |
 | `specs-preview-interaction`, `verify-preview` | Driving Preview with a simulated hand and judging the captures |
-| `specs-leaf-write-scenarios`, `specs-leaf-run-in-preview` | The five scenarios |
+| `specs-leaf-write-scenarios`, `specs-leaf-run-in-preview` | The six scenarios |
 
 The generated models, the generated photo and Gemini all need Lens Studio signed in to SPECS (profile menu, top right). Still unused: voice input, which only runs on the glasses, Gemini Live, shader and VFX graphs, the performance tools and publishing.
 
@@ -171,6 +190,14 @@ To work on the Lens with CLAD yourself, open the project in Lens Studio, run `cl
 - **An open panel blocks what is behind it.** With the label open, pinches aimed at the dress's tag behind it are stopped by the panel. Close the label first.
 - **The nameplate hid behind the dress it resets.** Once the caption moved onto the frame, a dress hanging 40 cm in front covered it from where you start, and the pinch was refused ("Blocked by GrabVolume"). The hanger is now the way back: it is always in view above the dress.
 - **While signed in, Lens Studio resets every Preview when it renews its sign-in.** It did at 16:15, in the middle of a recording, and scheduled the next for 50 minutes later.
+- **A picture of a person becomes a 3D figure in about two minutes.** SPECS image-to-3D turned a generated full-length picture into one textured mesh of about 7,800 triangles, back included. It keeps the pose of the picture, so the picture was asked for in an A-pose: arms away from the body, feet apart.
+- **The figure needs a skeleton, and nothing here gives it one.** Lens Studio has no auto-rigger, and CLAD's only rigging route needs Blender, which this Mac doesn't have. `rig_person.js` does it in 0.1 s: it reads the outline for the neck, the hands and where the legs part, places seventeen joints, gives every vertex to its nearest bone, then spreads each bone's hold along the surface so joints bend softly. Lens Studio imported the result with its `Skin` and joints, and turning a joint in a script bends the mesh.
+- **Spread weights along the surface, not through the air.** Weighting by plain distance let an arm drag the side of the torso it hangs beside.
+- **Generated figures don't stand the same way twice.** The first stood with her arms 20° out; the second with one arm 45° out, the other 60°, and her feet half a metre apart. `DancerController` measures the model when the Lens starts and turns each shoulder, elbow and hip to one relaxed stand, so the same walk and dance fit both.
+- **Red clothes and dark hair almost vanish on the display.** The first figure wore a red jumpsuit and had dark hair; in Preview the room showed through her legs. The second wears ivory and gold and has silver hair, and reads as solid.
+- **Her face is the weak part.** At 7,800 triangles and one texture, the first figure's eyes were dark smudges. The second has a fringe over her eyes, which hides it.
+- **A copied material is the same material.** A `.mat` file carries its own id inside it. Copies of another exhibit's materials couldn't be found by Lens Studio until the ids inside them were replaced.
+- **After a LEAF run times out, the next one is cancelled.** A run that hung behind a paused Preview left a request waiting; the first run after resuming was cancelled and the second hung. A short scenario (`look-reach`) cleared it.
 
 ## Check these on the glasses first
 
@@ -183,6 +210,7 @@ To work on the Lens with CLAD yourself, open the project in Lens Studio, run `cl
 - **Look:** Preview's camera shows nothing, so the camera path has never seen a real frame. Which camera does `Right_Color` give, is the middle of its frame where the wearer looks, and how long does a look-up take over the venue's network?
 - **Gemini:** does the gateway token work from the glasses, and for how long? Gemini has seen one generated photo. Does it box the thing you are looking at in a real room, with several people in view?
 - **The mirror:** does a photo of your reflection, taken through the glasses, show enough of you for FASHN (head to knees)? Which still size does the camera offer, and how long does the first capture take?
+- **The dancer:** is the floor where the Lens thinks it is (155 cm under your head at launch)? Is she the right size beside you, and can you see enough of her at 1.9 m? Does a skinned figure of 7,800 triangles cost frame rate? Pulling her toward you has only been tried as a pull across the view.
 
 ## The backend from the glasses
 

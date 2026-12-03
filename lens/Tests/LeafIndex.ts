@@ -2,6 +2,7 @@
 // each one resets the Lens first.
 import { scenariosIndex } from "Leaf.lspkg/Scenarios/decorator/ScenarioIndexDecorator";
 import { ScenarioMetadata } from "Leaf.lspkg/Scenarios/scenario/ScenarioMetadata";
+import { DancerScenario } from "./DancerScenario";
 import { LookChooseScenario } from "./LookChooseScenario";
 import { LookReachScenario } from "./LookReachScenario";
 import { LookScenario } from "./LookScenario";
@@ -17,5 +18,6 @@ export class LeafIndex extends BaseScriptComponent {
     { id: "look-find", typename: LookScenario.getTypeName() },
     { id: "look-choose", typename: LookChooseScenario.getTypeName() },
     { id: "look-reach", typename: LookReachScenario.getTypeName() },
+    { id: "dancer-out", typename: DancerScenario.getTypeName() },
   ];
 }
