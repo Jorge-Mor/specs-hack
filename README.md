@@ -11,7 +11,7 @@ There are two versions:
 - **A web page.** It runs on any computer. Start with this one.
 - **A Lens for the SPECS glasses.** It runs inside Snap's Lens Studio. It has not run on real glasses yet.
 
-Here is a [video of the glasses version](media/dress-lens-walkthrough.mp4) (105 seconds, no sound).
+Here is a [video of the glasses version](media/dress-lens-walkthrough.mp4) (two and a half minutes, no sound). The dancer is its last part.
 
 ## Try it on your computer
 

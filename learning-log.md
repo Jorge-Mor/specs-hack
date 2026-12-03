@@ -40,6 +40,21 @@ Copy this entry when you try something. Add the newest session first.
 - Next change
 ```
 
+### 2026-12-02 · The walk-through again, with the dancer
+
+- Environment: Lens Studio 5.25.0, signed in. SPECS 27 headless Preview, driven over Lens Studio's MCP server with a simulated hand.
+- Asked for: "record a new video walk through that includes the dancer and push it to the repo".
+- Made: `media/dress-lens-walkthrough.mp4`, 147 s, 1080 × 1240, captioned, no sound, 7 MB. Up to 96 s it is the earlier recording's shots, unchanged. The next 40 s are new: the turn to the eighth frame, the pull, the step out, the dance, a pinch to stop her and one to start her, her walking after the wearer, and the nameplate sending her back.
+- How: with her on screen the capture tool gave about 1.4 frames a second, far too few for a dance at 84 beats a minute. For the recording only, `DancerController` ran eight times slower, and the video plays those shots eight times faster. She moves at her real speed, at 11 to 15 frames a second. The end card says so.
+- Changed in the Lens: pulled, she now comes 22 cm out of the canvas, an eighth larger and half as thick as she will be. It was 10 cm and 6%, which the first take barely showed.
+- Observed: after the slow-down was taken out, the script in the project matched the repository's, and `dancer-out` (15 s) and `salon-checkout` (24 s) passed at normal speed.
+- Went wrong on the way:
+  - The pinch on the nameplate was refused twice. First she stood between the camera and her frame ("Blocked by FigureHit_dancer"). Then it was "Blocked by InteractionPlaneColliderRoot", which we take to be a panel the line to the nameplate crossed. It worked from 2 m to her side, with the line passing 55 cm from her.
+  - From one camera position another exhibit's frame filled half the picture: the camera was standing in it.
+  - The drag tool returned about four seconds after she had torn free, so the pull shot ended with frames of the step out. They were moved to the step-out shot by the time she printed "she is out of the picture".
+- Not shown: the mirror, the sound, and her stepping back when walked into.
+- Next: record her on the glasses.
+
 ### 2026-12-02 · The person in the picture
 
 - Environment: Lens Studio 5.25.0, signed in. SPECS 27 Preview, driven over Lens Studio's MCP server. SPECS text-to-image and image-to-3D. No Blender on this Mac.

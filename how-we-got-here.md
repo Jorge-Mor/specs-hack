@@ -173,7 +173,7 @@ In Preview you pull her out of her frame, she steps down to the floor at 165 cm,
 | Sound | Works | Plays; nobody has heard it | Not tried |
 | The dancer: out of her picture, dancing, walking after you | Not in the browser | Works; a test covers it | Not tried |
 
-Three captioned videos for the team are on Jorge's Desktop: `dress-demo.mp4` (one dress, 61 s), `dress-gala-demo.mp4` (84 s) and `dress-mirror-demo.mp4` (56 s). A walk-through of the Lens, recorded from Preview on December 2, is in the repository at `media/dress-lens-walkthrough.mp4` (105 s, no sound). It was recorded before the dancer.
+Three captioned videos for the team are on Jorge's Desktop: `dress-demo.mp4` (one dress, 61 s), `dress-gala-demo.mp4` (84 s) and `dress-mirror-demo.mp4` (56 s). A walk-through of the Lens, recorded from Preview on December 2, is in the repository at `media/dress-lens-walkthrough.mp4` (147 s, no sound). Its last 40 seconds are the dancer.
 
 ## Still open
 

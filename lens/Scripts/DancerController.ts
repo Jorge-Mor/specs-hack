@@ -361,7 +361,9 @@ export class DancerController extends BaseScriptComponent {
       const a = this.paintedAnchor.getTransform();
       const out = a.getWorldRotation().multiplyVec3(Z);
       const s = this.paintedScale();
-      this.place(a.getWorldPosition().add(out.uniformScale(10 * this.lean)), this.paintedHeading(), s * (1 + 0.06 * this.lean), FLAT + 0.3 * this.lean);
+      // Pulled, she comes 22 cm out of the canvas, half as thick as she
+      // will be and an eighth larger: enough to see from across the room.
+      this.place(a.getWorldPosition().add(out.uniformScale(22 * this.lean)), this.paintedHeading(), s * (1 + 0.12 * this.lean), FLAT + 0.45 * this.lean);
       lookAtWearer = this.hovered || this.state === "leaning" ? 1 : 0;
     } else if (this.state === "stepping") {
       const t = Math.min(1, this.stateT / STEP_OUT_SECONDS);
@@ -370,7 +372,7 @@ export class DancerController extends BaseScriptComponent {
       const pos = vec3.lerp(this.from.pos, to, e);
       // Out and over the frame's lower edge before she comes down.
       pos.y += 12 * Math.sin(Math.PI * e) * (1 - e);
-      const flat = FLAT + 0.3 + (1 - FLAT - 0.3) * smooth(t / 0.4);
+      const flat = FLAT + 0.45 + (1 - FLAT - 0.45) * smooth(t / 0.4);
       this.place(pos, this.from.heading, this.from.scale + (life - this.from.scale) * e, Math.min(1, flat));
       this.walkWeight = Math.sin(Math.PI * t);
       this.walkPhase += dt * 7;
