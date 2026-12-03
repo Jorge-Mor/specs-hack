@@ -226,3 +226,41 @@ func TestTryOnTimesOut(t *testing.T) {
 		t.Fatalf("got %v", out)
 	}
 }
+
+func TestTryOnFoundProductAndGarment(t *testing.T) {
+	shop, _ := newShop(t, map[string]string{"/shop/wrap-top": ldPage(wrapTopLD)})
+	v := newFakeVision(t, visionPages("red wrap top", nil, shop.URL+"/shop/wrap-top"), `{"responses":[{}]}`)
+	f := newFakeFASHN(t, `{"id":"pred_1","status":"completed","output":["`+testResult+`"],"error":null}`)
+	s := identifyServer(t, "gv-test", v.URL, shop.Client())
+	s.tryon = newTryOn(tryOnConfig{APIKey: "fa-test", BaseURL: f.URL, Poll: time.Millisecond, Timeout: 5 * time.Second})
+	h := s.routes()
+	found := postIdentify(t, h)
+	if found.Status != "found" {
+		t.Fatalf("identify: %+v", found)
+	}
+	item := found.Items[0]
+	garmentPhoto := "data:image/png;base64,iVBORw0KGgo="
+
+	for _, c := range []struct {
+		name, body, dress, image, category string
+	}{
+		{"found id", tryOnBody(item.ID), item.ID, item.Image, "tops"},
+		{"garment", `{"garment":"` + garmentPhoto + `","photo":"` + testPhoto + `"}`, "", garmentPhoto, "auto"},
+	} {
+		code, out := postTryOn(t, h, c.body)
+		if code != http.StatusOK || out["status"] != "done" || out["dress"] != c.dress {
+			t.Fatalf("%s: got %d %v", c.name, code, out)
+		}
+		f.mu.Lock()
+		in, _ := f.runBody["inputs"].(map[string]any)
+		f.mu.Unlock()
+		if in["garment_image"] != c.image || in["category"] != c.category || in["garment_photo_type"] != "auto" || in["model_image"] != testPhoto {
+			t.Errorf("%s: inputs = %v", c.name, in)
+		}
+	}
+
+	code, out := postTryOn(t, h, `{"dress":"sofia","garment":"`+garmentPhoto+`","photo":"`+testPhoto+`"}`)
+	if code != http.StatusBadRequest || out["code"] != "bad_request" {
+		t.Errorf("both: got %d %v", code, out)
+	}
+}

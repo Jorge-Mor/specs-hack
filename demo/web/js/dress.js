@@ -21,17 +21,17 @@ function load(url) {
 // (demo/tools/dress_from_photos.py → dresses/<id>/).
 export async function loadDressAssets(id) {
   const dir = `dresses/${id}`;
-  const [front, back, painted, figure, shapeData] = await Promise.all([
+  const [front, back, figure, shapeData] = await Promise.all([
     load(`${dir}/front.png`),
     load(`${dir}/back.png`),
-    load(`${dir}/painted.png`),
     load(`${dir}/figure.png`),
     fetch(`${dir}/shape.json`).then((r) => {
       if (!r.ok) throw new Error(`Couldn't load ${dir}/shape.json; run demo/tools/dress_from_photos.py`);
       return r.json();
     }),
   ]);
-  return { id, shape: makeShape(shapeData), textures: { front, back, painted, figure } };
+  // In its photograph the dress is the photo itself: no painted stand-in.
+  return { id, shape: makeShape(shapeData), textures: { front, back, painted: null, figure } };
 }
 
 function shellGeometry(theta0, uvFn) {
@@ -107,12 +107,16 @@ function fabricMaterial(photo, painted) {
 }
 
 export class Dress {
-  constructor({ shape, textures }) {
+  // tag: the canvas for the sewn-in label (default: the catalog's maker).
+  constructor({ shape, textures }, { tag } = {}) {
     this.shape = shape;
     this.group = new THREE.Group();
     this.group.name = "dress";
     this.morph = 0;
     this.peel = restPeel();
+    // A garment that fills the view would curl into the wearer's face:
+    // its hem swings out less (1 = a full curl).
+    this.swing = 1;
 
     this.frontMat = fabricMaterial(textures.front, textures.painted);
     this.backMat = fabricMaterial(textures.back, null);
@@ -124,14 +128,14 @@ export class Dress {
 
     // Woven label sewn in at the back neckline, plus a generous invisible
     // hit area so it is easy to pinch.
-    const tagTex = new THREE.CanvasTexture(tagTexture());
-    tagTex.colorSpace = THREE.SRGBColorSpace;
+    this.tagTex = new THREE.CanvasTexture(tag ?? tagTexture());
+    this.tagTex.colorSpace = THREE.SRGBColorSpace;
     this.tag = new THREE.Mesh(
       new THREE.PlaneGeometry(0.09, 0.054),
-      new THREE.MeshBasicMaterial({ map: tagTex, toneMapped: false }),
+      new THREE.MeshBasicMaterial({ map: this.tagTex, toneMapped: false }),
     );
     this.tag.name = "label-tag";
-    const tagBack = new THREE.Mesh(this.tag.geometry, new THREE.MeshBasicMaterial({ color: 0x14161f }));
+    const tagBack = new THREE.Mesh(this.tag.geometry, new THREE.MeshBasicMaterial({ color: 0xd9d1c2 }));
     tagBack.rotation.y = Math.PI;
     this.tag.add(tagBack);
     this.tagHit = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.14), new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide }));
@@ -160,9 +164,27 @@ export class Dress {
     this.backMat.userData.uniforms.hemGlow.value = v;
   }
 
+  // Another maker's name on the sewn-in label (a canvas from tagTexture).
+  setTag(canvas) {
+    this.tagTex.image = canvas;
+    this.tagTex.needsUpdate = true;
+  }
+
+  // Frees what this garment made. Its textures belong to whoever loaded
+  // them.
+  dispose() {
+    this.group.traverse((o) => {
+      if (!o.isMesh) return;
+      o.geometry.dispose();
+      o.material.dispose();
+    });
+    this.tagTex.dispose();
+  }
+
   // Re-shape both shells for the current morph and peel.
   update() {
     const tmp = [0, 0, 0];
+    this.peel.swing = this.swing;
     for (const mesh of [this.front, this.back]) {
       const g = mesh.geometry;
       const params = g.userData.params;

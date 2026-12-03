@@ -20,7 +20,7 @@ import (
 // Docs: https://docs.fashn.ai (API v1, model tryon-v1.6).
 
 const (
-	tryOnMaxBody    = 6 << 20  // the wearer's photo as a data URI, plus the dress id
+	tryOnMaxBody    = 12 << 20 // the wearer's photo and maybe a garment cut-out as data URIs
 	tryOnMaxResult  = 20 << 20 // a downloaded result image
 	tryOnConcurrent = 2        // FASHN allows 6; two keeps the demo's credits predictable
 )
@@ -108,26 +108,59 @@ func validPhoto(photo string) bool {
 	return err == nil
 }
 
+// garment is what FASHN puts on the wearer: an image (URL or data URI) and
+// how to read it.
+type garment struct {
+	Image     string
+	Category  string // tops | bottoms | one-pieces | auto
+	PhotoType string // model | flat-lay | auto
+}
+
+// fashnCategory maps a recognised kind to FASHN's category.
+var fashnCategory = map[string]string{"top": "tops", "bottom": "bottoms", "one-piece": "one-pieces"}
+
 func (s *server) handleTryOn(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Dress string `json:"dress"`
-		Photo string `json:"photo"`
+		Dress   string `json:"dress"`
+		Garment string `json:"garment"`
+		Photo   string `json:"photo"`
 	}
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, tryOnMaxBody))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&req); err != nil {
 		var tooBig *http.MaxBytesError
 		if errors.As(err, &tooBig) {
-			badRequest(w, "The photo is too large; send at most 6 MB.")
+			badRequest(w, fmt.Sprintf("The photos are too large; send at most %d MB.", tryOnMaxBody>>20))
 			return
 		}
-		badRequest(w, "Body must be {dress, photo}.")
+		badRequest(w, "Body must be {dress or garment, photo}.")
 		return
 	}
-	dress, ok := s.catalog.dress(req.Dress)
-	if !ok {
-		badRequest(w, "Unknown dress.")
+	if (req.Dress == "") == (req.Garment == "") {
+		badRequest(w, "Body must be {dress or garment, photo}: send exactly one of dress and garment.")
 		return
+	}
+	var g garment
+	if req.Dress != "" {
+		if dress, ok := s.catalog.dress(req.Dress); ok {
+			// Catalog dresses are studio photos of the dress on a model.
+			g = garment{Image: dress.Photos.Front, Category: "one-pieces", PhotoType: "model"}
+		} else if e, ok := s.identify.lookup(req.Dress); ok {
+			cat, ok := fashnCategory[e.kind]
+			if !ok {
+				cat = "auto"
+			}
+			g = garment{Image: e.product.Photos.Front, Category: cat, PhotoType: "auto"}
+		} else {
+			badRequest(w, "Unknown dress.")
+			return
+		}
+	} else {
+		if !validPhoto(req.Garment) {
+			badRequest(w, "garment must be a data:image/jpeg;base64, or data:image/png;base64, URI.")
+			return
+		}
+		g = garment{Image: req.Garment, Category: "auto", PhotoType: "auto"}
 	}
 	if !validPhoto(req.Photo) {
 		badRequest(w, "photo must be a data:image/jpeg;base64, or data:image/png;base64, URI.")
@@ -137,22 +170,26 @@ func (s *server) handleTryOn(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, tryOnUnavailable.json())
 		return
 	}
+	name := req.Dress
+	if name == "" {
+		name = "garment"
+	}
 	start := time.Now()
-	out := s.tryon.run(r.Context(), dress.Photos.Front, req.Photo)
+	out := s.tryon.run(r.Context(), g, req.Photo)
 	secs := math.Round(time.Since(start).Seconds()*10) / 10
 	if out.Status == "done" {
-		out.Dress = dress.ID
+		out.Dress = req.Dress
 		out.Seconds = secs
-		log.Printf("tryon %s: done %.1fs", dress.ID, secs)
+		log.Printf("tryon %s: done %.1fs", name, secs)
 	} else {
-		log.Printf("tryon %s: %s %.1fs", dress.ID, out.Code, secs)
+		log.Printf("tryon %s: %s %.1fs", name, out.Code, secs)
 	}
 	writeJSON(w, http.StatusOK, out.json())
 }
 
-// run dresses the person in photo (a data URI) in the garment photographed
-// on a model at garmentURL. The photo is never logged or kept.
-func (t *tryOn) run(ctx context.Context, garmentURL, photo string) tryOnResult {
+// run dresses the person in photo (a data URI) in the garment. The photo is
+// never logged or kept.
+func (t *tryOn) run(ctx context.Context, g garment, photo string) tryOnResult {
 	select {
 	case t.slots <- struct{}{}:
 		defer func() { <-t.slots }()
@@ -179,9 +216,9 @@ func (t *tryOn) run(ctx context.Context, garmentURL, photo string) tryOnResult {
 		"model_name": "tryon-v1.6",
 		"inputs": map[string]any{
 			"model_image":        photo,
-			"garment_image":      garmentURL,
-			"category":           "one-pieces",
-			"garment_photo_type": "model",
+			"garment_image":      g.Image,
+			"category":           g.Category,
+			"garment_photo_type": g.PhotoType,
 			"mode":               "balanced",
 			"output_format":      "jpeg",
 			"return_base64":      true,

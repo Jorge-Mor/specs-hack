@@ -10,51 +10,89 @@
       { "imports": { "three": "./vendor/three/three.module.js" } }
     </script>
   </head>
-  <body>
+  <body data-mode="look">
+    <!-- What the camera sees (look mode), then the light the Lens adds. -->
+    <canvas id="view"></canvas>
+    <div id="grade"></div>
     <canvas id="scene"></canvas>
 
-    <header class="hud top-left">
+    <header class="hud brand">
       <h1>Ceci n’est pas une robe.</h1>
-      <p id="invite">Walk the gala and pull a dress out of its painting.</p>
+      <p id="invite"></p>
     </header>
 
-    <nav class="hud top-right">
+    <nav class="hud modes" aria-label="Where to look">
+      <button id="mode-look" aria-pressed="true" title="Look through the camera (G)">Look</button>
+      <button id="mode-gallery" aria-pressed="false" title="Walk the gallery (G)">Gallery</button>
+    </nav>
+
+    <nav class="hud tools">
+      <label class="pick" id="camera-pick" hidden>
+        <span class="sr">Camera</span>
+        <select id="camera-select" title="Which camera to look through"></select>
+      </label>
+      <button id="btn-photo" title="Look at a photo instead of the camera">Photo</button>
       <button id="btn-reset" title="Reset (R)">Reset</button>
       <button id="btn-lab" title="Design lab (L)" aria-expanded="false">Lab</button>
       <button id="btn-rehearsal" title="Rehearsal log (T)" aria-expanded="false">Rehearsal</button>
     </nav>
+    <input type="file" id="photo-file" accept="image/*" hidden />
+
+    <!-- Shown until the camera (or a photo) is in view. -->
+    <section id="start" class="start" hidden>
+      <div class="start-card">
+        <p class="eyebrow">Look</p>
+        <h2>See something you like?</h2>
+        <p class="lede">Point the camera at it. Pinch it, pull it out of the picture, try it on, and buy it.</p>
+        <p id="start-error" class="error" hidden></p>
+        <div class="start-actions">
+          <button id="start-camera" class="primary">Open the camera</button>
+          <button id="start-photo">Use a photo</button>
+        </div>
+        <button id="start-gallery" class="link">or walk the gallery</button>
+      </div>
+    </section>
+
+    <!-- What the held garment turned out to be (look mode). -->
+    <button id="caption" class="hud caption" hidden>
+      <span class="eyebrow" id="caption-eyebrow"></span>
+      <strong id="caption-name"></strong>
+      <span class="meta" id="caption-meta"></span>
+      <span class="hint" id="caption-hint"></span>
+    </button>
 
     <section id="lab" class="hud panel" hidden>
       <h2>Design lab</h2>
       <label class="row"><input type="checkbox" id="opt-optics" /> SPECS optics: additive display <kbd>O</kbd></label>
       <p class="note">Virtual content adds light to the room: black is see-through, dark colours fade.</p>
       <fieldset>
-        <legend>Painting</legend>
+        <legend>Gallery photographs</legend>
         <label><input type="radio" name="painting" value="virtual" checked /> Virtual, rendered by the Lens</label>
         <label><input type="radio" name="painting" value="print" /> Physical print on the wall</label>
       </fieldset>
       <fieldset>
         <legend>Where the dress was</legend>
-        <label><input type="radio" name="patch" value="linen" checked /> Bare linen and underdrawing</label>
+        <label><input type="radio" name="patch" value="linen" checked /> Bare paper</label>
         <label><input type="radio" name="patch" value="void" /> Dark void (prints well under additive light)</label>
       </fieldset>
       <label class="row">Checkout outcome
         <select id="opt-scenario"></select>
       </label>
       <p class="note" id="checkout-mode">Checkout: connecting…</p>
+      <p class="note" id="identify-mode"></p>
     </section>
 
     <section id="rehearsal" class="hud panel" hidden>
       <h2>Rehearsal</h2>
       <label class="row">Wearer <input id="wearer" type="text" placeholder="name, first try" /></label>
-      <label class="row"><input type="checkbox" id="opt-hint" /> Turn the dress after 25 s if they haven't found the back</label>
+      <label class="row"><input type="checkbox" id="opt-hint" /> Turn it after 25 s if they haven't found the back</label>
       <button id="btn-new-wearer">New wearer</button>
       <ol id="log"></ol>
       <p class="note">Events are appended to <code>rehearsals.jsonl</code> next to the server.</p>
     </section>
 
     <footer class="hud bottom-left" id="status"></footer>
-    <footer class="hud bottom-right">Mouse = pinch ray · drag empty space to look · W A S D / arrow keys to walk</footer>
+    <footer class="hud bottom-right" id="help"></footer>
 
     <script type="module" src="js/main.js"></script>
   </body>

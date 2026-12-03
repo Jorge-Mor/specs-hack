@@ -1,7 +1,9 @@
-// Calls the demo backend. The Lens uses the same three calls:
+// Calls the demo backend. The Lens uses the same calls:
 //   GET  /api/catalog
-//   POST /api/quote  {dress, size, idempotency_key}
-//   POST /api/order  {quote_id, idempotency_key, scenario?}
+//   POST /api/identify {photo, cutout?}
+//   POST /api/quote    {dress, size, idempotency_key}
+//   POST /api/order    {quote_id, idempotency_key, scenario?}
+//   POST /api/tryon    {dress | garment, photo}
 
 // One key per attempt; a network retry of the same attempt reuses it.
 // (crypto.randomUUID is missing on plain-http LAN origins.)
@@ -54,11 +56,29 @@ export async function quote(dress, size, scenario) {
   }
 }
 
-// The mirror's AI fitting: one photo (data URI) and a dress id. FASHN
-// usually answers in under 10 s.
-export async function tryOn(dress, photo) {
+// What is this, and where is it sold? photo: the camera's crop around the
+// garment; cutout: the garment alone on white (both JPEG data URIs).
+// → {status: "found", items, guess, kind} | {status: "none", guess, …} |
+//   {status: "unavailable" | "failed", message, …}
+export async function identify(photo, cutout) {
   try {
-    return await post("/api/tryon", { dress, photo }, 120_000);
+    return await post("/api/identify", { photo, cutout }, 40_000);
+  } catch {
+    return { status: "failed", code: "offline", retryable: true, message: "No connection to the look-up service." };
+  }
+}
+
+// A found product's photo, served by the demo server so it can be drawn
+// onto the label (shops rarely let other pages read their images).
+export const productImage = (id) => `/api/image/${encodeURIComponent(id)}`;
+
+// The mirror's AI fitting: one photo of the wearer (data URI) and what to
+// put on them: {dress: id} for a catalog or found product, or {garment:
+// data URI} for a cut-out nobody could find online. FASHN usually answers
+// in 10 to 15 s.
+export async function tryOn(what, photo) {
+  try {
+    return await post("/api/tryon", { ...what, photo }, 120_000);
   } catch {
     return { status: "failed", code: "offline", message: "No connection to the fitting service." };
   }

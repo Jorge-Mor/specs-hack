@@ -1,17 +1,18 @@
-// Procedural art: the portraits, plaques and the woven label. Each dress and
-// the wearer around it come from its product photos (figure.png, painted);
-// the portrait cuts its patch from the dress's own cut-out so the
-// brushstroke lifts off the canvas without a seam.
+// Drawn art: the photographs on the gallery walls, their captions and the
+// woven label. Each dress and the wearer around it come from its product
+// photos (front.png, figure.png); the photograph cuts its patch from the
+// dress's own cut-out so the dress lifts off the print without a seam.
+import { PAPER, INK, SOFT, ACCENT, SERIF, SANS, caps, fit, money } from "./theme.js";
 
-// Painting canvas: 1 px = 1 mm, 0.9 m × 1.2 m.
+// Print: 1 px = 1 mm, 0.9 m × 1.2 m.
 export const PAINTING = { width: 0.9, height: 1.2, px: 1000 };
-// Every wearer is painted the same height, standing on the terrace, so a
-// knee-length dress comes out smaller than a gown, as it should.
+// Every wearer stands the same height in her photograph, so a knee-length
+// dress comes out smaller than a gown, as it should.
 const FIGURE_HEIGHT = 0.9; // metres, head to toe
-const FEET_Y = -0.43; // metres from the painting centre
+const FEET_Y = -0.43; // metres from the print's centre
 
-// Where the dress sits in its painting: the top of its fabric (x, y metres
-// from the painting centre) and its height in metres (scale).
+// Where the dress sits in its photograph: the top of its fabric (x, y metres
+// from the print's centre) and its height in metres (scale).
 export function dressInPainting(shape) {
   const { v0, v1 } = shape.FIGURE;
   const scale = FIGURE_HEIGHT / (v1 - v0);
@@ -36,111 +37,18 @@ function canvas(w, h) {
   return c;
 }
 
-// A loaded brush: a few bristle lines along a gently curved path.
-function stroke(ctx, r, x1, y1, x2, y2, width, color, alpha) {
-  const mx = (x1 + x2) / 2 + (r() - 0.5) * width * 1.5;
-  const my = (y1 + y2) / 2 + (r() - 0.5) * width * 1.5;
-  const bristles = Math.max(2, Math.round(width / 3));
-  ctx.strokeStyle = color;
-  ctx.lineCap = "round";
-  for (let b = 0; b < bristles; b++) {
-    const o = (b / (bristles - 1) - 0.5) * width;
-    const nx = -(y2 - y1);
-    const ny = x2 - x1;
-    const len = Math.hypot(nx, ny) || 1;
-    const ox = (nx / len) * o;
-    const oy = (ny / len) * o;
-    ctx.globalAlpha = alpha * (0.55 + r() * 0.45);
-    ctx.lineWidth = Math.max(1, (width / bristles) * (0.8 + r() * 0.8));
-    ctx.beginPath();
-    ctx.moveTo(x1 + ox, y1 + oy);
-    ctx.quadraticCurveTo(mx + ox, my + oy, x2 + ox, y2 + oy);
-    ctx.stroke();
-  }
-  ctx.globalAlpha = 1;
-}
-
-function hsl(h, s, l) {
-  return `hsl(${h.toFixed(1)} ${s.toFixed(1)}% ${l.toFixed(1)}%)`;
-}
-
-// ── Portrait ────────────────────────────────────────────────────────────────
+// ── Photograph ──────────────────────────────────────────────────────────────
 
 const PX = PAINTING.px;
 const px = (x) => (x + PAINTING.width / 2) * PX;
 const py = (y) => (PAINTING.height / 2 - y) * PX;
 
-function cloud(ctx, r, cx, cy, size) {
-  for (let i = 0; i < 26; i++) {
-    const x = cx + (r() - 0.5) * size * 2.2;
-    const y = cy + (r() - 0.6) * size * 0.7;
-    const rad = size * (0.25 + r() * 0.35);
-    const g = ctx.createRadialGradient(x - rad * 0.3, y - rad * 0.4, rad * 0.1, x, y, rad);
-    g.addColorStop(0, "rgba(255,255,255,0.95)");
-    g.addColorStop(0.7, "rgba(236,240,246,0.9)");
-    g.addColorStop(1, "rgba(200,212,228,0)");
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(x, y, rad, 0, Math.PI * 2);
-    ctx.fill();
-  }
-}
-
-// Brussels Town Hall tower on the horizon (Grand-Place), as a silhouette.
-function townHall(ctx, x, base) {
-  ctx.fillStyle = "rgba(92,104,128,0.85)";
-  ctx.fillRect(x - 70, base - 60, 140, 60);
-  ctx.fillRect(x - 14, base - 150, 28, 90);
-  ctx.fillRect(x - 10, base - 200, 20, 50);
-  ctx.beginPath();
-  ctx.moveTo(x - 9, base - 200);
-  ctx.lineTo(x, base - 285);
-  ctx.lineTo(x + 9, base - 200);
-  ctx.fill();
-  for (let i = 0; i < 6; i++) {
-    ctx.fillRect(x - 70 + i * 26, base - 70, 10, 12);
-  }
-}
-
-// The bowler hat and, over the face (centred at cx, cy), the apple.
-function sonOfMan(ctx, cx, cy, r) {
-  const a = r * 0.92; // apple radius: covers the face to the chin
-  const brimY = cy - a * 1.02;
-  ctx.fillStyle = "#2b2f3a";
-  ctx.beginPath();
-  ctx.ellipse(cx, brimY, r * 1.45, r * 0.22, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.ellipse(cx, brimY - r * 0.36, r * 0.92, r * 0.7, 0, Math.PI, 0);
-  ctx.fillRect(cx - r * 0.92, brimY - r * 0.4, r * 1.84, r * 0.38);
-  ctx.fill();
-  ctx.fillStyle = "#3d4452";
-  ctx.fillRect(cx - r * 0.92, brimY - r * 0.24, r * 1.84, r * 0.12);
-  const apple = ctx.createRadialGradient(cx - a * 0.32, cy - a * 0.4, a * 0.15, cx, cy, a * 1.1);
-  apple.addColorStop(0, "#c8f06a");
-  apple.addColorStop(0.6, "#6fb33a");
-  apple.addColorStop(1, "#3c7a22");
-  ctx.fillStyle = apple;
-  ctx.beginPath();
-  ctx.ellipse(cx, cy, a, a * 0.93, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = "#4a3018";
-  ctx.lineWidth = Math.max(2, a * 0.07);
-  ctx.beginPath();
-  ctx.moveTo(cx, cy - a * 0.85);
-  ctx.quadraticCurveTo(cx + a * 0.04, cy - a * 1.0, cx + a * 0.14, cy - a * 1.1);
-  ctx.stroke();
-  ctx.fillStyle = "#4f9a33";
-  ctx.beginPath();
-  ctx.ellipse(cx + a * 0.36, cy - a * 0.95, a * 0.25, a * 0.1, -0.5, 0, Math.PI * 2);
-  ctx.fill();
-}
-
-// portraitTexture paints one dress's portrait.
+// portraitTexture draws one dress's photograph: the wearer on a dark studio
+// sweep under one soft light, her face left in shadow.
 // assets: {shape, textures: {front, figure}} from loadDressAssets.
-// patch: "linen" shows primed canvas and the underdrawing where the dress
-// was; "void" leaves a dark hole, which is what a physical print needs under
-// an additive display (dark reads as see-through, so the virtual dress stays
+// patch: what the dress leaves behind. "linen" is the bare paper of the
+// print; "void" a dark hole, which is what a physical print needs under an
+// additive display (dark reads as see-through, so the virtual dress stays
 // vivid and its absence reads as a hole).
 // scale: pixels per millimetre (1 for the Lens texture, 5 for a 0.9 × 1.2 m
 // print at ~127 dpi). Drawing coordinates stay in millimetres.
@@ -149,7 +57,7 @@ export function portraitTexture({ assets, patch = "linen", scale = 1 }) {
   const dressImage = assets.textures.front.image;
   const figureImage = assets.textures.figure.image;
   const L = dressInPainting(shape);
-  // Dress-local (x, v) → painting pixels.
+  // Dress-local (x, v) → print pixels.
   const dx = (x) => px(L.x + x * L.scale);
   const dy = (v) => py(L.y - v * L.scale);
   const len = (u) => u * L.scale * PX;
@@ -160,51 +68,38 @@ export function portraitTexture({ assets, patch = "linen", scale = 1 }) {
   const ctx = c.getContext("2d");
   ctx.scale(scale, scale);
   const r = rng(7);
-
-  // Sky.
-  const sky = ctx.createLinearGradient(0, 0, 0, 880);
-  sky.addColorStop(0, "#4f82c4");
-  sky.addColorStop(1, "#cfe3f1");
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, Wd, 900);
-  cloud(ctx, r, 170, 160, 90);
-  cloud(ctx, r, 720, 110, 70);
-  cloud(ctx, r, 780, 430, 100);
-  cloud(ctx, r, 110, 560, 60);
-
-  // Sea, horizon and the tower.
-  townHall(ctx, 130, 880);
-  const sea = ctx.createLinearGradient(0, 880, 0, 935);
-  sea.addColorStop(0, "#6e93ad");
-  sea.addColorStop(1, "#a5bfcd");
-  ctx.fillStyle = sea;
-  ctx.fillRect(0, 880, Wd, 55);
-  // Terrace.
-  ctx.fillStyle = "#c7a272";
-  ctx.fillRect(0, 935, Wd, H - 935);
-  for (let i = 0; i < 260; i++) {
-    const y = 940 + r() * (H - 945);
-    const x = r() * Wd;
-    stroke(ctx, r, x, y, x + 30 + r() * 60, y + (r() - 0.5) * 6, 4 + r() * 6, hsl(32 + r() * 8, 40, 52 + r() * 14), 0.35);
-  }
-  ctx.strokeStyle = "rgba(110,80,50,0.5)";
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(0, 936);
-  ctx.lineTo(Wd, 936);
-  ctx.stroke();
-
-  // Shadow at the feet.
   const F = shape.FIGURE;
-  ctx.fillStyle = "rgba(70,45,25,0.35)";
-  ctx.beginPath();
-  ctx.ellipse(dx(0) + 15, dy(F.v1) - 4, len(Math.max(shape.halfWidth(1), 0.12)) * 1.2, 16, 0, 0, Math.PI * 2);
-  ctx.fill();
+  const feet = dy(F.v1);
 
-  // The wearer from the photo, as paint (hair, skin, shoes), then the hat
-  // and the apple where the face should be.
+  // The sweep: wall into floor, darker toward the edges.
+  const wall = ctx.createLinearGradient(0, 0, 0, H);
+  wall.addColorStop(0, "#161514");
+  wall.addColorStop(0.55, "#2b2927");
+  wall.addColorStop(0.8, "#34312e");
+  wall.addColorStop(1, "#1d1b1a");
+  ctx.fillStyle = wall;
+  ctx.fillRect(0, 0, Wd, H);
+  // One soft light, on the dress.
+  const light = ctx.createRadialGradient(dx(0), dy(0.45), 40, dx(0), dy(0.45), 620);
+  light.addColorStop(0, "rgba(255,236,214,0.20)");
+  light.addColorStop(0.5, "rgba(255,236,214,0.07)");
+  light.addColorStop(1, "rgba(255,236,214,0)");
+  ctx.fillStyle = light;
+  ctx.fillRect(0, 0, Wd, H);
+  // Where she stands.
+  const pool = ctx.createRadialGradient(dx(0), feet, 10, dx(0), feet, 330);
+  pool.addColorStop(0, "rgba(0,0,0,0.55)");
+  pool.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.save();
+  ctx.translate(0, feet);
+  ctx.scale(1, 0.16);
+  ctx.translate(0, -feet);
+  ctx.fillStyle = pool;
+  ctx.fillRect(0, feet - 400, Wd, 800);
+  ctx.restore();
+
+  // The wearer from the photo (hair, skin, shoes).
   ctx.drawImage(figureImage, dx(F.x0), dy(F.v0), len(F.x1 - F.x0), len(F.v1 - F.v0));
-  sonOfMan(ctx, dx(shape.HEAD.x), dy(shape.HEAD.v), len(shape.HEAD.r));
 
   // The dress cut-out (front.png alpha) as a solid silhouette. The mesh
   // stretches each texture row to its half width, so drawing the texture
@@ -222,68 +117,82 @@ export function portraitTexture({ assets, patch = "linen", scale = 1 }) {
     return out;
   };
 
-  // The patch the dress leaves behind: a graphite underdrawing ring, then
-  // primed linen (or a dark void) in the dress's exact cut-out.
+  // The patch the dress leaves behind: a fine outline, then bare paper (or
+  // a dark void) in the dress's exact cut-out.
   const top = dy(0);
   const hem = dy(1);
   const cx = dx(0);
-  ctx.drawImage(silhouette(patch === "void" ? "rgba(220,220,230,0.6)" : "rgba(70,70,70,0.7)", 1.012), 0, 0);
-  const fill = silhouette(patch === "void" ? "#07070a" : "#ece3cf", 0.99);
+  ctx.drawImage(silhouette(patch === "void" ? "rgba(235,228,214,0.55)" : "rgba(20,18,16,0.6)", 1.012), 0, 0);
+  const fill = silhouette(patch === "void" ? "#070707" : PAPER, 0.99);
   const f = fill.getContext("2d");
   f.globalCompositeOperation = "source-atop";
   if (patch !== "void") {
     const half = len(shape.W);
-    for (let i = 0; i < 4000; i++) {
+    for (let i = 0; i < 3000; i++) {
       const x = cx - half + r() * 2 * half;
       const y = top + r() * (hem - top);
-      f.fillStyle = r() < 0.5 ? "rgba(160,140,110,0.10)" : "rgba(255,255,255,0.18)";
-      f.fillRect(x, y, r() < 0.5 ? 6 : 1, r() < 0.5 ? 1 : 6);
+      f.fillStyle = r() < 0.5 ? "rgba(150,130,100,0.08)" : "rgba(255,255,255,0.2)";
+      f.fillRect(x, y, r() < 0.5 ? 5 : 1, r() < 0.5 ? 1 : 5);
     }
   }
   f.save();
   f.translate(cx, dy(0.62));
   f.rotate(-0.06);
-  f.fillStyle = patch === "void" ? "rgba(235,230,220,0.8)" : "rgba(60,55,50,0.8)";
+  f.fillStyle = patch === "void" ? "rgba(235,228,214,0.8)" : "rgba(40,36,32,0.78)";
   f.font = `italic ${Math.round(Math.min(24, len(0.06)))}px 'Snell Roundhand', 'Apple Chancery', 'Brush Script MT', cursive`;
   f.textAlign = "center";
   f.fillText("Ceci n'est pas une robe.", 0, 0);
   f.restore();
   ctx.drawImage(fill, 0, 0);
 
-  // Varnish and canvas grain over everything.
-  for (let i = 0; i < 900; i++) {
-    const x = r() * Wd;
-    const y = r() * H;
-    stroke(ctx, r, x, y, x + (r() - 0.5) * 40, y + (r() - 0.5) * 40, 2 + r() * 4, r() < 0.5 ? "#ffffff" : "#000000", 0.035);
+  // Her face stays in shadow: the light falls off above the shoulders.
+  const chin = dy(shape.HEAD.v + shape.HEAD.r * 0.7);
+  const shoulders = dy(shape.HEAD.v + shape.HEAD.r * 2.3);
+  const shadow = ctx.createLinearGradient(0, chin, 0, shoulders);
+  shadow.addColorStop(0, "rgba(22,21,20,1)");
+  shadow.addColorStop(1, "rgba(22,21,20,0)");
+  ctx.fillStyle = "#161514";
+  ctx.fillRect(0, 0, Wd, chin);
+  ctx.fillStyle = shadow;
+  ctx.fillRect(0, chin - 1, Wd, shoulders - chin + 1);
+
+  // Film grain over everything.
+  for (let i = 0; i < 9000; i++) {
+    ctx.fillStyle = r() < 0.5 ? "rgba(255,255,255,0.035)" : "rgba(0,0,0,0.06)";
+    ctx.fillRect(r() * Wd, r() * H, 1.5, 1.5);
   }
   return c;
 }
 
-// The brass plaque under each portrait. dress: the catalog entry.
+// The caption card under each photograph. dress: the catalog entry.
 export function plaqueTexture(dress) {
   const c = canvas(640, 140);
   const ctx = c.getContext("2d");
-  const g = ctx.createLinearGradient(0, 0, 640, 140);
-  g.addColorStop(0, "#b8975a");
-  g.addColorStop(0.5, "#e2c88c");
-  g.addColorStop(1, "#a5834a");
-  ctx.fillStyle = g;
+  ctx.fillStyle = PAPER;
   ctx.fillRect(0, 0, 640, 140);
-  ctx.fillStyle = "#3b2a12";
-  ctx.textAlign = "center";
-  ctx.font = "italic 44px Didot, 'Bodoni 72', Georgia, serif";
-  ctx.fillText("Ceci n'est pas une robe.", 320, 64);
-  ctx.font = "22px Didot, 'Bodoni 72', Georgia, serif";
-  ctx.fillText(`after ${dress.maker}, ${dress.name.replace(/ Dress$/, "")} · ${dress.colour}`, 320, 108, 600);
+  ctx.textAlign = "left";
+  caps(ctx, dress.maker, 30, 42, { size: 17, track: 4, color: SOFT });
+  ctx.fillStyle = INK;
+  fit(ctx, dress.name, 400, 44, (s) => `italic ${s}px ${SERIF}`, 26);
+  ctx.fillText(dress.name, 30, 92);
+  ctx.font = `18px ${SANS}`;
+  ctx.fillStyle = SOFT;
+  ctx.fillText(dress.colour, 30, 120, 400);
+  ctx.textAlign = "right";
+  ctx.fillStyle = INK;
+  ctx.font = `34px ${SERIF}`;
+  ctx.fillText(money(dress.price, dress.currency).replace(/[.,]00$/, ""), 610, 92);
   return c;
 }
 
-// Woven label sewn into the back neckline (the small tag on the dress).
-// Ivory, not dark: on an additive display a dark label would be see-through.
-export function tagTexture() {
+// Woven label sewn into the back neckline (the small tag on the garment)
+// and the maker's side of the label panel. Ivory, not dark: on an additive
+// display a dark label would be see-through. With no maker yet (a garment
+// still being looked up) the tag is blank but for its stitching.
+export function tagTexture(maker = "Diane von Furstenberg", line = "DVF Belgium · Bruxelles") {
   const c = canvas(400, 240);
   const ctx = c.getContext("2d");
-  ctx.fillStyle = "#f4ead5";
+  ctx.fillStyle = PAPER;
   ctx.fillRect(0, 0, 400, 240);
   const r = rng(3);
   for (let y = 0; y < 240; y += 3) {
@@ -291,32 +200,36 @@ export function tagTexture() {
     ctx.fillRect(0, y, 400, 1);
   }
   ctx.setLineDash([10, 7]);
-  ctx.strokeStyle = "rgba(150,40,30,0.8)";
+  ctx.strokeStyle = "rgba(140,42,28,0.7)";
   ctx.lineWidth = 3;
   ctx.strokeRect(12, 12, 376, 216);
   ctx.setLineDash([]);
-  ctx.fillStyle = "#9c1d16";
+  ctx.fillStyle = ACCENT;
   ctx.textAlign = "center";
-  ctx.font = "600 34px Didot, 'Bodoni 72', Georgia, serif";
-  ctx.fillText("DIANE", 200, 92);
-  ctx.fillText("VON FURSTENBERG", 200, 136);
-  ctx.font = "20px 'Avenir Next', Helvetica, sans-serif";
-  ctx.fillStyle = "#5b4630";
-  ctx.fillText("DVF BELGIUM · BRUXELLES", 200, 190);
-  return c;
-}
-
-export function weave(ctx, w, h) {
-  ctx.fillStyle = "#14161f";
-  ctx.fillRect(0, 0, w, h);
-  const r = rng(3);
-  for (let y = 0; y < h; y += 3) {
-    ctx.fillStyle = `rgba(255,255,255,${0.015 + r() * 0.02})`;
-    ctx.fillRect(0, y, w, 1);
+  if (!maker) {
+    ctx.font = `600 54px ${SERIF}`;
+    ctx.fillText("· · ·", 200, 138);
+    return c;
   }
-  ctx.setLineDash([10, 7]);
-  ctx.strokeStyle = "rgba(233,196,106,0.7)";
-  ctx.lineWidth = 3;
-  ctx.strokeRect(12, 12, w - 24, h - 24);
-  ctx.setLineDash([]);
+  // Long names break in two at the space nearest the middle.
+  const words = maker.toUpperCase().split(/\s+/);
+  let lines = [words.join(" ")];
+  if (words.length > 1 && lines[0].length > 12) {
+    let best = 1;
+    for (let i = 1; i < words.length; i++) {
+      const a = words.slice(0, i).join(" ").length;
+      if (Math.abs(a - lines[0].length / 2) < Math.abs(words.slice(0, best).join(" ").length - lines[0].length / 2)) best = i;
+    }
+    lines = [words.slice(0, best).join(" "), words.slice(best).join(" ")];
+  }
+  const size = Math.min(...lines.map((l) => fit(ctx, l, 330, 34, (s) => `600 ${s}px ${SERIF}`, 16)));
+  ctx.font = `600 ${size}px ${SERIF}`;
+  const y0 = lines.length === 2 ? 92 : 118;
+  lines.forEach((l, i) => ctx.fillText(l, 200, y0 + i * (size + 10)));
+  if (line) {
+    ctx.font = `19px ${SANS}`;
+    ctx.fillStyle = "#5b4630";
+    ctx.fillText(line.toUpperCase(), 200, 190, 340);
+  }
+  return c;
 }

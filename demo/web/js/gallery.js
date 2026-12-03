@@ -1,4 +1,5 @@
-// The gala: a hall with portraits down both walls and one at the far end.
+// The gallery: a quiet hall with photographs down both walls and one at the
+// far end.
 // Metres, +y up; the wearer comes in at START and looks down -z. The Lens
 // hangs its portraits at the same places, relative to where the wearer
 // starts (lens/README.md), so keep the two in step.
@@ -23,16 +24,36 @@ export const SLOTS = [
   { pos: [HALL.x1 - 0.04, HANG, -8.8], yaw: -Math.PI / 2 },
 ];
 
-function plank(ctx, w, h) {
-  // Dark herringbone-ish parquet, drawn once into a repeating texture.
-  ctx.fillStyle = "#2a1f18";
+function stone(ctx, w, h) {
+  // Dark honed stone in large slabs, drawn once into a repeating texture.
+  ctx.fillStyle = "#1b1a19";
   ctx.fillRect(0, 0, w, h);
-  for (let y = 0; y < h; y += 32) {
-    for (let x = (y / 32) % 2 ? -64 : 0; x < w; x += 128) {
-      const l = 18 + Math.random() * 8;
-      ctx.fillStyle = `hsl(24 30% ${l}%)`;
-      ctx.fillRect(x + 1, y + 1, 126, 30);
+  for (let y = 0; y < h; y += 256) {
+    for (let x = 0; x < w; x += 256) {
+      ctx.fillStyle = `hsl(30 4% ${9.5 + Math.random() * 2.5}%)`;
+      ctx.fillRect(x + 1, y + 1, 254, 254);
     }
+  }
+  for (let i = 0; i < 1400; i++) {
+    ctx.fillStyle = Math.random() < 0.5 ? "rgba(255,255,255,0.025)" : "rgba(0,0,0,0.08)";
+    ctx.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 14, 1);
+  }
+}
+
+function plaster(ctx, w, h) {
+  // Lime plaster: one warm grey, clouded a little so the lamps have
+  // something to fall on.
+  ctx.fillStyle = "#34312e";
+  ctx.fillRect(0, 0, w, h);
+  for (let i = 0; i < 260; i++) {
+    const x = Math.random() * w;
+    const y = Math.random() * h;
+    const r = 30 + Math.random() * 90;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, Math.random() < 0.5 ? "rgba(255,245,230,0.018)" : "rgba(0,0,0,0.03)");
+    g.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
   }
 }
 
@@ -57,61 +78,48 @@ export function buildHall() {
   const D = HALL.z1 - HALL.z0;
   const cz = (HALL.z0 + HALL.z1) / 2;
 
+  // Honed stone: smooth enough to carry a soft reflection of the lamps.
   const floor = new THREE.Mesh(
     new THREE.PlaneGeometry(W, D),
-    new THREE.MeshStandardMaterial({ map: canvasTexture(512, 512, plank, [W / 2, D / 2]), roughness: 0.6, metalness: 0.05 }),
+    new THREE.MeshStandardMaterial({ map: canvasTexture(512, 512, stone, [W / 2.4, D / 2.4]), roughness: 0.3, metalness: 0.15 }),
   );
   floor.rotation.x = -Math.PI / 2;
   floor.position.set(0, 0, cz);
 
-  // A red carpet down the middle, to the far portrait.
-  const carpet = new THREE.Mesh(new THREE.PlaneGeometry(1.8, D - 1.2), new THREE.MeshStandardMaterial({ color: 0x7a1016, roughness: 0.95 }));
-  carpet.rotation.x = -Math.PI / 2;
-  carpet.position.set(0, 0.004, cz - 0.6);
-
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0x2c5246, roughness: 0.92 });
+  const wallMat = (span) => new THREE.MeshStandardMaterial({ map: canvasTexture(512, 512, plaster, [span / 3, HALL.height / 3]), roughness: 0.96 });
   const walls = [
     [W, HALL.height, 0, HALL.height / 2, HALL.z0, 0],
     [W, HALL.height, 0, HALL.height / 2, HALL.z1, Math.PI],
     [D, HALL.height, HALL.x0, HALL.height / 2, cz, Math.PI / 2],
     [D, HALL.height, HALL.x1, HALL.height / 2, cz, -Math.PI / 2],
   ].map(([w, h, x, y, z, yaw]) => {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), wallMat);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), wallMat(w));
     m.position.set(x, y, z);
     m.rotation.y = yaw;
     return m;
   });
-  // Gilded dado rail and skirting along the long walls.
-  const gilt = new THREE.MeshStandardMaterial({ color: 0x9c7a3c, metalness: 0.7, roughness: 0.35 });
-  for (const x of [HALL.x0 + 0.02, HALL.x1 - 0.02]) {
-    for (const [y, h] of [[0.9, 0.04], [0.06, 0.12]]) {
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.03, h, D), gilt);
-      rail.position.set(x, y, cz);
-      room.add(rail);
-    }
+  // A shadow gap at the foot of the long walls.
+  const dark = new THREE.MeshStandardMaterial({ color: 0x0b0a0a, roughness: 1 });
+  for (const x of [HALL.x0 + 0.012, HALL.x1 - 0.012]) {
+    const gap = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.09, D), dark);
+    gap.position.set(x, 0.045, cz);
+    room.add(gap);
   }
-  const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshStandardMaterial({ color: 0x14110f, roughness: 1 }));
+  const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshStandardMaterial({ color: 0x0e0d0c, roughness: 1 }));
   ceiling.rotation.x = Math.PI / 2;
   ceiling.position.set(0, HALL.height, cz);
-  room.add(floor, carpet, ceiling, ...walls);
+  room.add(floor, ceiling, ...walls);
 
-  // Chandeliers: a warm glow overhead.
-  const glow = new THREE.MeshBasicMaterial({ color: 0xffe3b0 });
+  // Recessed lamps down the middle: a low, warm wash. Each photograph has
+  // its own picture light (main.js).
+  const lamp = new THREE.MeshBasicMaterial({ color: 0xffe6c4 });
   for (const z of [-0.8, -4.0, -7.2, -10.2]) {
-    const c = new THREE.Group();
-    for (let i = 0; i < 10; i++) {
-      const a = (i / 10) * Math.PI * 2;
-      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 8), glow);
-      bulb.position.set(Math.cos(a) * 0.38, Math.sin(i * 1.7) * 0.05, Math.sin(a) * 0.38);
-      c.add(bulb);
-    }
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.012, 6, 40), gilt);
-    ring.rotation.x = Math.PI / 2;
-    c.add(ring);
-    c.position.set(0, HALL.height - 0.7, z);
-    const light = new THREE.PointLight(0xffd8a0, 4, 10, 1.4);
-    light.position.copy(c.position);
-    room.add(c, light);
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(0.07, 24), lamp);
+    disc.rotation.x = Math.PI / 2;
+    disc.position.set(0, HALL.height - 0.005, z);
+    const light = new THREE.PointLight(0xffdcb0, 2.4, 9, 1.5);
+    light.position.set(0, HALL.height - 0.5, z);
+    room.add(disc, light);
   }
   return room;
 }

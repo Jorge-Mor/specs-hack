@@ -224,6 +224,10 @@ func (f *fixtureCheckout) wait(ctx context.Context, d time.Duration) bool {
 }
 
 func (f *fixtureCheckout) Quote(ctx context.Context, p Product, size, _ string) Outcome {
+	if p.Price <= 0 {
+		// A product found online whose shop hides its price from the server.
+		return Outcome{Status: StatusFailed, Code: "no_price", Message: "This shop shows its price only at its own checkout, which the offline checkout can't read. Start the server with CHECKOUT=store to see the real total. Nothing was ordered."}
+	}
 	if !f.wait(ctx, f.delay) {
 		return Outcome{Status: StatusFailed, Code: "canceled", Retryable: true, Message: "Request canceled."}
 	}

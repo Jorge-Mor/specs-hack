@@ -13,6 +13,9 @@ const MILESTONES = {
   size_selected: "Chose a size",
   quote_result: "Store total",
   order_result: "Order",
+  identify_result: "Looked it up",
+  mirror_opened: "Opened the mirror",
+  tryon_result: "Tried it on",
   reset: "Reset",
 };
 

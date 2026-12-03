@@ -27,6 +27,9 @@ type server struct {
 	logPath  string
 	// tryon is the mirror; nil or keyless means unavailable.
 	tryon *tryOn
+	// identify is recognition; nil or keyless means unavailable. It also
+	// keeps the products it found, so they can be quoted and tried on.
+	identify *identifier
 
 	logMu sync.Mutex
 
@@ -60,6 +63,8 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("POST /api/order", s.handleOrder)
 	mux.HandleFunc("POST /api/events", s.handleEvent)
 	mux.HandleFunc("POST /api/tryon", s.handleTryOn)
+	mux.HandleFunc("POST /api/identify", s.handleIdentify)
+	mux.HandleFunc("GET /api/image/{id}", s.handleImage)
 	static := http.FileServerFS(s.web)
 	mux.Handle("GET /", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -92,7 +97,8 @@ func (s *server) handleCatalog(w http.ResponseWriter, r *http.Request) {
 			"label":     s.checkout.Label(),
 			"scenarios": s.checkout.Scenarios(),
 		},
-		"tryon": map[string]any{"enabled": s.tryon.enabled()},
+		"tryon":    map[string]any{"enabled": s.tryon.enabled()},
+		"identify": map[string]any{"enabled": s.identify.enabled()},
 	})
 }
 
@@ -110,7 +116,7 @@ func (s *server) handleQuote(w http.ResponseWriter, r *http.Request) {
 		badRequest(w, "idempotency_key must be 1-101 letters, digits, '.', '_' or '-', starting with a letter or digit.")
 		return
 	}
-	dress, ok := s.catalog.dress(req.Dress)
+	dress, ok := s.product(req.Dress)
 	if !ok {
 		badRequest(w, "Unknown dress.")
 		return

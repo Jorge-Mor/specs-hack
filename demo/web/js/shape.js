@@ -14,7 +14,8 @@ export const smoothstep = (a, b, x) => {
 //   amount: 0 flat on the canvas … 1 about to tear free
 //   attach: v above which the fabric stays glued to the canvas
 //   pull:   {x, y} hem offset toward the pinch, dress-local units
-export const restPeel = () => ({ amount: 0, attach: 0.3, pull: { x: 0, y: 0 } });
+//   swing:  how far the hem curls toward the wearer, 1 = a full curl
+export const restPeel = () => ({ amount: 0, attach: 0.3, pull: { x: 0, y: 0 }, swing: 1 });
 
 // Texture coordinates: front and back each get their own texture; the back
 // is mirrored so it reads correctly from behind. UV_INSET keeps the side
@@ -75,7 +76,7 @@ export function makeShape(data) {
       if (peel.amount > 0 && v > peel.attach) {
         const rel = v - peel.attach;
         const k = smoothstep(peel.attach, 1, v);
-        const angle = peel.amount * 1.35 * k;
+        const angle = peel.amount * 1.35 * k * peel.swing;
         y = -(peel.attach + Math.cos(angle) * rel);
         z += Math.sin(angle) * rel;
         const drag = peel.amount * k * k;

@@ -1,23 +1,40 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "../vendor/three/addons/RoomEnvironment.js";
-import { PAINTING, dressInPainting, portraitTexture, plaqueTexture } from "./art.js";
+import { PAINTING, dressInPainting, portraitTexture, plaqueTexture, tagTexture } from "./art.js";
 import { Dress, loadDressAssets } from "./dress.js";
-import { LabelPanel, PANEL_SIZE } from "./label.js";
+import { LabelPanel, PANEL_SIZE, lookupItem } from "./label.js";
 import { Mirror, MIRROR_SIZE } from "./mirror.js";
 import { Rehearsal } from "./rehearsal.js";
 import { restPeel, smoothstep } from "./shape.js";
 import { buildHall, SLOTS, START, WALK_BOUNDS } from "./gallery.js";
 import { Walker } from "./walk.js";
+import { Look } from "./look.js";
+import { camera as cam } from "./camera.js";
+import { money } from "./theme.js";
 import * as api from "./api.js";
 import * as sound from "./sound.js";
 
-// Pulled out, a dress comes off the canvas a third bigger than it was
-// painted: a floor-length gown ~1 m tall, beside its portrait.
+// Two places to pull a garment from:
+//   look:    the room as the camera sees it. Anything worn or hung in view
+//            can be pinched and pulled out of the picture.
+//   gallery: a hall of photographs, one dress in each.
+// Out of its picture, a garment behaves the same in both: turn it, find the
+// label, try it on, order it.
+
+// Pulled out, a dress comes off its print a third bigger than it hung
+// there: a floor-length gown ~1 m tall, beside its photograph.
 const HELD_GROWTH = 4 / 3;
 const HELD_CENTRE_Y = 1.4; // metres: the held dress's middle, about chest height
-const PEEL_DISTANCE = 0.2; // metres of pull before the brushstroke tears free
-const REACH = 5; // metres: farther paintings can't be pinched
+const PEEL_DISTANCE = 0.2; // metres of pull before the garment tears free
+const REACH = 5; // metres: farther photographs can't be pinched
 const HINT_AFTER = 25; // seconds
+
+// Look mode: the wearer stands still; the camera's picture lies on a plane
+// in front of them and a pulled garment comes forward from it.
+const LOOK_EYE = { pos: new THREE.Vector3(0, 1.6, 0), yaw: 0 };
+const PICTURE_AT = 2; // metres to the picture plane
+const HELD_AT = 1.35; // metres to a garment pulled out of it
+const HELD_FILL = 0.6; // share of the view's height the held garment takes
 
 // Layers: 0 = the real room, 1 = light the Lens adds.
 const REAL = 0;
@@ -25,16 +42,15 @@ const VIRTUAL = 1;
 
 // ── Renderer, scene, camera ─────────────────────────────────────────────────
 const canvas = document.getElementById("scene");
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-// Neutral keeps base colours intact, so the painted dress (emissive) and the
-// portrait (unlit) match exactly while the dress is still paint.
+// Neutral keeps base colours intact, so the flat dress (emissive) and the
+// photograph (unlit) match exactly while the dress is still in it.
 renderer.toneMapping = THREE.NeutralToneMapping;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 const scene = new THREE.Scene();
-const ROOM_COLOR = new THREE.Color(0x120f0d);
-scene.background = ROOM_COLOR;
+const ROOM_COLOR = new THREE.Color(0x0e0d0c);
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environmentIntensity = 0.5;
@@ -59,20 +75,36 @@ setLayer(hall, REAL);
 hall.traverse((o) => o.isLight && o.layers.enableAll());
 scene.add(hall);
 
+const look = new Look(document.getElementById("view"));
+
 // ── HUD ─────────────────────────────────────────────────────────────────────
 const $ = (id) => document.getElementById(id);
 const statusEl = $("status");
 const scenarioEl = $("opt-scenario");
+const captionEl = $("caption");
 const rehearsal = new Rehearsal($("log"), $("wearer"));
 const log = (type, data, opts) => rehearsal.log(type, data, opts);
 
-const panel = new LabelPanel({ getScenario: () => scenarioEl.value, onEvent: (t, d) => log(t, d), onTryOn: (dress) => openMirror(dress), sound });
+const panel = new LabelPanel({
+  getScenario: () => scenarioEl.value,
+  onEvent: (t, d) => log(t, d),
+  onTryOn: () => S.active?.mode === "held" && openMirror(S.active),
+  onAlt: (step) => {
+    const ex = S.active;
+    const l = ex?.found?.lookup;
+    if (!l?.items.length) return;
+    l.index = (l.index + step + l.items.length) % l.items.length;
+    showLookup(ex);
+  },
+  onRetry: () => S.active?.found && identify(S.active),
+  sound,
+});
 setLayer(panel.group, VIRTUAL);
 scene.add(panel.group);
 const mirror = new Mirror({
   onEvent: (t, d) => log(t, d),
-  // Back to the label of the dress still in your hands, to pick a size.
-  onClosed: (dress) => S.active?.mode === "held" && S.active.dress.id === dress.id && openLabel(S.active),
+  // Back to the label of the garment still in your hands, to pick a size.
+  onClosed: () => S.active?.mode === "held" && openLabel(S.active),
   sound,
 });
 setLayer(mirror.group, VIRTUAL);
@@ -102,12 +134,15 @@ mirror.tryonEnabled = !!catalog.tryon?.enabled;
     scenarioEl.append(o);
   }
   $("checkout-mode").textContent = `Checkout: ${c.label}`;
-  setStatus(`${catalog.dresses.length} dresses · Checkout · ${c.label}`);
+  $("identify-mode").textContent = catalog.identify?.enabled
+    ? "Recognition: Google Vision is on."
+    : "Recognition is off: put GOOGLE_VISION_API_KEY in demo/.env and restart the server.";
+  setStatus(`Checkout · ${c.label}`);
 }
 
-// ── Exhibits: one portrait and its dress per catalog entry ──────────────────
+// ── Exhibits: one photograph and its dress per catalog entry ────────────────
 let patchStyle = "linen";
-const frameMat = new THREE.MeshStandardMaterial({ color: 0x8f6f3e, metalness: 0.6, roughness: 0.4 });
+const frameMat = new THREE.MeshStandardMaterial({ color: 0x2b2520, metalness: 0.85, roughness: 0.35 });
 
 function buildExhibit(dress, assets, slot) {
   const ex = { dress, assets, slot: new THREE.Object3D() };
@@ -115,15 +150,15 @@ function buildExhibit(dress, assets, slot) {
   ex.slot.rotation.y = slot.yaw;
   ex.slot.updateMatrixWorld(true);
 
-  // The painting, frame and plaque, in the slot's frame: centre at the
-  // origin, facing +z.
+  // The photograph, its frame and caption, in the slot's frame: centre at
+  // the origin, facing +z.
   const painting = new THREE.Group();
   ex.paintingTex = new THREE.CanvasTexture(portraitTexture({ assets, patch: patchStyle }));
   ex.paintingTex.colorSpace = THREE.SRGBColorSpace;
   ex.paintingTex.anisotropy = 8;
   painting.add(new THREE.Mesh(new THREE.PlaneGeometry(PAINTING.width, PAINTING.height), new THREE.MeshBasicMaterial({ map: ex.paintingTex })));
-  const t = 0.07;
-  const d = 0.05;
+  const t = 0.022;
+  const d = 0.045;
   const { width: pw, height: ph } = PAINTING;
   for (const [w, h, x, y] of [
     [pw + 2 * t, t, 0, ph / 2 + t / 2],
@@ -137,20 +172,21 @@ function buildExhibit(dress, assets, slot) {
   }
   const plaqueTex = new THREE.CanvasTexture(plaqueTexture(dress));
   plaqueTex.colorSpace = THREE.SRGBColorSpace;
-  const plaque = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.07), new THREE.MeshStandardMaterial({ map: plaqueTex, metalness: 0.5, roughness: 0.4 }));
-  plaque.position.set(0, -PAINTING.height / 2 - 0.16, 0.005);
+  plaqueTex.anisotropy = 8;
+  const plaque = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.07), new THREE.MeshStandardMaterial({ map: plaqueTex, roughness: 0.9 }));
+  plaque.position.set(0, -PAINTING.height / 2 - 0.14, 0.005);
   painting.add(plaque);
   ex.slot.add(painting);
   ex.painting = painting;
   scene.add(ex.slot);
 
-  // A picture light from above, in front of the painting.
-  const spot = new THREE.SpotLight(0xffe2b8, 9, 5, 0.5, 0.6, 1.5);
-  spot.position.copy(ex.slot.localToWorld(new THREE.Vector3(0, 1.7, 1.1)));
-  spot.target.position.copy(ex.slot.localToWorld(new THREE.Vector3(0, -0.1, 0)));
-  addLight(spot);
+  // A picture light from above, in front of the photograph.
+  ex.spot = new THREE.SpotLight(0xffe2b8, 9, 5, 0.5, 0.6, 1.5);
+  ex.spot.position.copy(ex.slot.localToWorld(new THREE.Vector3(0, 1.7, 1.1)));
+  ex.spot.target.position.copy(ex.slot.localToWorld(new THREE.Vector3(0, -0.1, 0)));
+  addLight(ex.spot);
 
-  // The dress, lying in the painting as a brushstroke.
+  // The dress, lying flat in the photograph.
   const L = dressInPainting(assets.shape);
   ex.paintPose = {
     pos: ex.slot.localToWorld(new THREE.Vector3(L.x, L.y, 0.006)),
@@ -168,10 +204,10 @@ function buildExhibit(dress, assets, slot) {
   return ex;
 }
 
-// Back in its painting, flat.
+// Back in its picture, flat.
 function restExhibit(ex) {
   Object.assign(ex, {
-    mode: "painting", // painting → peeling → detaching → held → returning → painting
+    mode: "painting", // painting → peeling → detaching → held → returning | leaving
     hemHover: 0,
     peelStart: null,
     peelVel: 0,
@@ -198,6 +234,245 @@ const assets = await Promise.all(catalog.dresses.slice(0, SLOTS.length).map((d) 
 const exhibits = catalog.dresses.slice(0, SLOTS.length).map((d, i) => buildExhibit(d, assets[i], SLOTS[i]));
 if (catalog.dresses.length > SLOTS.length) console.warn(`The hall has ${SLOTS.length} walls; ${catalog.dresses.length - SLOTS.length} dresses are not hung.`);
 
+// What a rehearsal event calls a garment: its product id once known.
+const idOf = (ex) => ex.dress?.id ?? ex.assets.id;
+
+// ── Garments pulled out of the camera's picture ─────────────────────────────
+// A found garment is an exhibit like the gallery's, made on the spot: its
+// "painting" is the camera frame at the moment of the pinch, and its product
+// arrives a few seconds later from the look-up.
+const founds = [];
+
+// A soft shade behind a garment held in front of the camera's picture, so
+// white cloth reads against a white wall. It is black: an additive display
+// adds nothing for it, as it should.
+const shadeTexture = (() => {
+  const c = document.createElement("canvas");
+  c.width = c.height = 256;
+  const ctx = c.getContext("2d");
+  const g = ctx.createRadialGradient(128, 128, 20, 128, 128, 128);
+  g.addColorStop(0, "rgba(0,0,0,0.4)");
+  g.addColorStop(0.6, "rgba(0,0,0,0.16)");
+  g.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 256, 256);
+  return new THREE.CanvasTexture(c);
+})();
+const picture = new THREE.Plane(new THREE.Vector3(0, 0, 1), PICTURE_AT);
+
+function buildFound(cut) {
+  const onPicture = (x, y) => {
+    ndc.set((x / window.innerWidth) * 2 - 1, -(y / window.innerHeight) * 2 + 1);
+    raycaster.setFromCamera(ndc, camera);
+    return raycaster.ray.intersectPlane(picture, new THREE.Vector3());
+  };
+  const top = onPicture(cut.rect.x, cut.rect.y);
+  const bottom = onPicture(cut.rect.x, cut.rect.y + cut.rect.h);
+  top.z += 0.004;
+  const ex = {
+    dress: null,
+    assets: cut.assets,
+    found: { cut, seq: 0, released: false, lookup: { status: "identifying", items: [], index: 0, guess: "", kind: "", since: performance.now() } },
+    paintPose: { pos: top, yaw: 0, scale: top.y - bottom.y },
+    normal: new THREE.Vector3(0, 0, 1),
+    right: new THREE.Vector3(1, 0, 0),
+  };
+  ex.paintPlane = new THREE.Plane().setFromNormalAndCoplanarPoint(ex.normal, top);
+  ex.dressMesh = new Dress(cut.assets, { tag: tagTexture("") });
+  setLayer(ex.dressMesh.group, VIRTUAL);
+  scene.add(ex.dressMesh.group);
+  ex.dressMesh.swing = THREE.MathUtils.clamp((0.3 * PICTURE_AT) / ex.paintPose.scale, 0.25, 1);
+  ex.shade = new THREE.Sprite(new THREE.SpriteMaterial({ map: shadeTexture, transparent: true, depthWrite: false, opacity: 0 }));
+  setLayer(ex.shade, VIRTUAL);
+  scene.add(ex.shade);
+  restExhibit(ex);
+  founds.push(ex);
+  return ex;
+}
+
+function removeFound(ex) {
+  const i = founds.indexOf(ex);
+  if (i < 0) return;
+  founds.splice(i, 1);
+  ex.found.seq++; // a look-up still under way is dropped
+  scene.remove(ex.dressMesh.group, ex.shade);
+  ex.shade.material.dispose();
+  ex.dressMesh.dispose();
+  ex.found.cut.dispose();
+  if (panel.lookup === ex.found.lookup) panel.reset();
+  if (S.active === ex) S.active = null;
+  if (!founds.some((f) => !f.found.released)) look.release();
+}
+
+// Asks the server what this garment is and where it is sold.
+async function identify(ex) {
+  const f = ex.found;
+  const l = f.lookup;
+  const seq = ++f.seq;
+  Object.assign(l, { status: "identifying", items: [], index: 0, since: performance.now() });
+  showLookup(ex);
+  const out = await api.identify(f.cut.photo, f.cut.cutout);
+  if (seq !== f.seq) return; // let go, or looked up again, meanwhile
+  Object.assign(l, {
+    status: out.status,
+    items: out.items ?? [],
+    index: 0,
+    guess: out.guess ?? "",
+    kind: out.kind ?? "",
+    message: out.message,
+    code: out.code,
+    retryable: out.retryable,
+  });
+  ex.assets.kind = l.kind || "top";
+  log("identify_result", { dress: lookupItem(l)?.id, status: out.status, code: out.code, matches: l.items.length, seconds: (performance.now() - l.since) / 1000 });
+  if (out.status === "found") sound.chime();
+  showLookup(ex);
+}
+
+// The look-up changed: its product goes on the garment's tag, the label and
+// the caption.
+function showLookup(ex) {
+  const p = lookupItem(ex.found.lookup);
+  ex.dress = p;
+  ex.dressMesh.setTag(tagTexture(p?.maker ?? "", p?.store ?? ""));
+  if (panel.lookup === ex.found.lookup) panel.refresh();
+  writeCaption();
+}
+
+const sentence = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
+
+function writeCaption() {
+  const l = S.active?.found?.lookup;
+  if (!l) return;
+  const p = lookupItem(l);
+  let eyebrow = "";
+  let name = "Your find";
+  let meta = "";
+  let hint = "Turn it over to try it on";
+  if (l.status === "identifying") {
+    name = "Looking it up";
+    hint = "";
+  } else if (p) {
+    eyebrow = p.match === "exact" ? "Exact match" : "Closest match";
+    name = p.name;
+    meta = [p.maker !== p.store ? p.maker : "", p.price_known === false ? "" : money(p.price, p.currency), p.store].filter(Boolean).join(" · ");
+    hint = "Turn it over for the label";
+  } else if (l.status === "none") {
+    eyebrow = "No match online";
+    if (l.guess) name = sentence(l.guess);
+  } else {
+    eyebrow = l.status === "unavailable" ? "Recognition is off" : "Couldn't look it up";
+  }
+  captionEl.classList.toggle("busy", l.status === "identifying");
+  $("caption-eyebrow").textContent = eyebrow;
+  $("caption-name").textContent = name;
+  $("caption-meta").textContent = meta;
+  $("caption-hint").textContent = hint;
+}
+
+// The caption hangs under the held garment, out of the way of the label.
+function placeCaption() {
+  const ex = S.active;
+  const show = mode === "look" && !!ex?.found && (ex.mode === "held" || (ex.mode === "detaching" && ex.animT > 0.5)) && !panel.isOpen && !mirror.isOpen;
+  if (captionEl.hidden === show) captionEl.hidden = !show;
+  if (!show) return;
+  const g = ex.dressMesh.group;
+  const p = toScreen(new THREE.Vector3(g.position.x, g.position.y - g.scale.y - 0.035, g.position.z));
+  captionEl.style.left = `${p.x}px`;
+  captionEl.style.top = `${Math.min(p.y, window.innerHeight - captionEl.offsetHeight - 44)}px`;
+}
+captionEl.onclick = () => S.active?.mode === "held" && openLabel(S.active);
+
+// ── Modes ───────────────────────────────────────────────────────────────────
+let mode = null;
+
+function setMode(next) {
+  if (next === mode) return;
+  if (mode) reset({ logIt: false });
+  mode = next;
+  document.body.dataset.mode = mode;
+  const gallery = mode === "gallery";
+  hall.visible = gallery;
+  for (const ex of exhibits) ex.slot.visible = ex.dressMesh.group.visible = ex.spot.visible = gallery;
+  $("mode-look").setAttribute("aria-pressed", String(!gallery));
+  $("mode-gallery").setAttribute("aria-pressed", String(gallery));
+  $("invite").textContent = gallery ? "Walk the gallery and pull a dress out of its photograph." : "Pinch something you like and pull it out of the picture.";
+  $("invite").classList.remove("gone");
+  $("help").textContent = gallery
+    ? "Mouse = pinch ray · drag empty space to look · W A S D / arrow keys to walk"
+    : "Mouse = pinch · press a garment and drag to pull it out · drop a photo anywhere";
+  if (gallery) {
+    look.stop();
+    walker.reset(START);
+  } else {
+    walker.reset(LOOK_EYE);
+    walker.pitch = 0;
+    walker.apply();
+  }
+  syncOptics();
+}
+
+async function startLook() {
+  await look.start();
+  await listCameras();
+}
+
+async function listCameras() {
+  const devices = await cam.devices();
+  const select = $("camera-select");
+  select.replaceChildren(...devices.map((d) => new Option(d.label, d.id)));
+  select.value = cam.deviceId;
+  $("camera-pick").hidden = devices.length === 0;
+}
+
+$("camera-select").onchange = async (e) => {
+  await cam.choose(e.target.value);
+  if (look.photo || !look.live) await startLook();
+};
+navigator.mediaDevices?.addEventListener?.("devicechange", () => cam.active && listCameras());
+
+async function usePhoto(file) {
+  if (!file?.type.startsWith("image/")) return;
+  const bitmap = await createImageBitmap(file).catch(() => null);
+  if (!bitmap) {
+    setStatus("That file isn't a picture the browser can read.", true);
+    return;
+  }
+  setMode("look");
+  reset({ logIt: false });
+  await look.usePhoto(bitmap, bitmap.width, bitmap.height);
+  bitmap.close();
+}
+$("photo-file").onchange = (e) => {
+  usePhoto(e.target.files[0]);
+  e.target.value = "";
+};
+$("btn-photo").onclick = $("start-photo").onclick = () => $("photo-file").click();
+window.addEventListener("dragover", (e) => e.preventDefault());
+window.addEventListener("drop", (e) => {
+  e.preventDefault();
+  usePhoto(e.dataTransfer?.files?.[0]);
+});
+
+$("mode-look").onclick = () => {
+  setMode("look");
+  if (!look.live) startLook();
+};
+$("mode-gallery").onclick = $("start-gallery").onclick = () => setMode("gallery");
+$("start-camera").onclick = () => startLook();
+
+// The start card covers the look stage until there is something to look at.
+function syncStart() {
+  const show = mode === "look" && !look.live;
+  if ($("start").hidden === show) $("start").hidden = !show;
+  if (!show) return;
+  const opening = look.state === "starting";
+  $("start-camera").disabled = opening;
+  $("start-camera").textContent = opening ? "Opening…" : "Open the camera";
+  $("start-error").hidden = !look.error;
+  $("start-error").textContent = look.error ?? "";
+}
+
 function togglePanel(btn, el) {
   el.hidden = !el.hidden;
   btn.setAttribute("aria-expanded", String(!el.hidden));
@@ -213,8 +488,10 @@ $("btn-new-wearer").onclick = () => {
 };
 
 // ── SPECS optics simulation ─────────────────────────────────────────────────
-// Real layer renders normally; the virtual layer renders to a target and is
-// added on top, the way an additive see-through display mixes light.
+// Gallery: the real layer renders normally; the virtual layer renders to a
+// target and is added on top, the way an additive see-through display mixes
+// light. Look: the room is the camera's picture, so the whole 3D canvas is
+// blended onto it additively (style.css).
 let optics = false;
 const virtualTarget = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
 const compositeScene = new THREE.Scene();
@@ -226,8 +503,12 @@ compositeScene.add(
   ),
 );
 
-function setPaintingMode(mode) {
-  for (const ex of exhibits) setLayer(ex.painting, mode === "print" ? REAL : VIRTUAL);
+function syncOptics() {
+  document.body.classList.toggle("additive", optics && mode === "look");
+}
+
+function setPaintingMode(m) {
+  for (const ex of exhibits) setLayer(ex.painting, m === "print" ? REAL : VIRTUAL);
 }
 setPaintingMode("virtual");
 
@@ -239,22 +520,25 @@ function setPatch(style) {
   }
 }
 
-$("opt-optics").onchange = (e) => (optics = e.target.checked);
+$("opt-optics").onchange = (e) => {
+  optics = e.target.checked;
+  syncOptics();
+};
 for (const r of document.querySelectorAll('input[name="painting"]')) r.onchange = (e) => setPaintingMode(e.target.value);
 for (const r of document.querySelectorAll('input[name="patch"]')) r.onchange = (e) => setPatch(e.target.value);
 
 // ── Interaction ─────────────────────────────────────────────────────────────
-// One dress at a time is off its canvas (S.active). Pulling another sends
-// the first back into its painting.
+// One garment at a time is out of its picture (S.active). Pulling another
+// sends the first back (gallery) or lets it go (look).
 const S = {
   active: null,
   hovering: null,
-  dragging: false, // turning the held dress
-  looking: false, // dragging empty space: looking around
+  dragging: false, // turning the held garment
+  looking: false, // dragging empty space: looking around the gallery
   lastX: 0,
   lastY: 0,
   lastMoveT: 0,
-  pressed: null, // {kind: "tag" | "panel", id}
+  pressed: null, // {kind: "tag" | "panel" | "mirror", id}
 };
 
 const raycaster = new THREE.Raycaster();
@@ -272,7 +556,7 @@ function firstHit(objects) {
   return objects.length ? (raycaster.intersectObjects(objects, false)[0] ?? null) : null;
 }
 
-// How much a dress's back faces the wearer: 1 = full back, -1 = front.
+// How much a garment's back faces the wearer: 1 = full back, -1 = front.
 function backFacing(ex) {
   const g = ex.dressMesh.group;
   const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(g.quaternion);
@@ -284,14 +568,15 @@ function backFacing(ex) {
   return -fwd.dot(toCam);
 }
 
-// A painting can be pinched from in front of it, within reach.
+// A photograph can be pinched from in front of it, within reach.
 function reachable(ex) {
   const toCam = tmpV.copy(camera.position).sub(ex.paintPose.pos);
   return toCam.dot(ex.normal) > 0.3 && toCam.length() < REACH;
 }
 
-// What the pinch ray points at, in priority order.
-function pick() {
+// What the pinch ray points at among the things the Lens draws, in
+// priority order.
+function pickScene() {
   if (panel.isOpen) {
     const h = firstHit([panel.front, panel.back]);
     if (h) return h.object === panel.front ? { kind: "panel", id: panel.hit(h.uv) } : { kind: "panel", id: null };
@@ -306,9 +591,22 @@ function pick() {
     if (d.tag.visible && backFacing(ex) > 0.25 && firstHit([d.tagHit, d.front, d.back])?.object === d.tagHit) return { kind: "tag", ex };
     if (firstHit([d.grabHit])) return { kind: "dress", ex };
   }
-  const hem = firstHit(exhibits.filter((e) => e.mode === "painting" && reachable(e)).map((e) => e.dressMesh.hemHit));
-  if (hem) return { kind: "hem", ex: hem.object.userData.exhibit };
+  if (mode === "gallery") {
+    const hem = firstHit(exhibits.filter((e) => e.mode === "painting" && reachable(e)).map((e) => e.dressMesh.hemHit));
+    if (hem) return { kind: "hem", ex: hem.object.userData.exhibit };
+  }
   return null;
+}
+
+// …and, behind those, a garment in the camera's picture.
+function pick(e) {
+  const target = pickScene();
+  if (mode !== "look") return target;
+  if (target || S.dragging) {
+    look.setPointer(null);
+    return target;
+  }
+  return look.at(e.clientX, e.clientY) ? { kind: "garment" } : null;
 }
 
 function updateCursor(target) {
@@ -316,33 +614,45 @@ function updateCursor(target) {
     ? "move"
     : !target
       ? "default"
-      : target.kind === "hem" || target.kind === "dress"
+      : target.kind === "hem" || target.kind === "dress" || target.kind === "garment"
         ? S.dragging || S.active?.mode === "peeling" ? "grabbing" : "grab"
         : (target.kind === "panel" || target.kind === "mirror") && target.id === null
           ? "default"
           : "pointer";
 }
 
+function startPeel(ex) {
+  if (S.active && S.active !== ex) sendBack(S.active);
+  S.active = ex;
+  ex.mode = "peeling";
+  ex.peelStart = raycaster.ray.intersectPlane(ex.paintPlane, new THREE.Vector3());
+  ex.peelVel = 0;
+  log("hem_grab", { dress: idOf(ex) }, { once: true });
+}
+
 canvas.addEventListener("pointerdown", (e) => {
   sound.unlock();
   setRay(e);
-  const target = pick();
+  const target = pick(e);
   canvas.setPointerCapture(e.pointerId);
   S.lastX = e.clientX;
   S.lastY = e.clientY;
   if (!target) {
-    S.looking = true;
+    S.looking = mode === "gallery";
     updateCursor(null);
     return;
   }
   if (target.kind === "hem") {
-    const ex = target.ex;
-    if (S.active && S.active !== ex) sendBack(S.active);
-    S.active = ex;
-    ex.mode = "peeling";
-    ex.peelStart = raycaster.ray.intersectPlane(ex.paintPlane, new THREE.Vector3());
-    ex.peelVel = 0;
-    log("hem_grab", { dress: ex.dress.id }, { once: true });
+    startPeel(target.ex);
+  } else if (target.kind === "garment") {
+    // The frame freezes with a gap where the garment was, and the cut-out
+    // starts life exactly over it.
+    const cut = look.capture();
+    if (cut) {
+      const ex = buildFound(cut);
+      setRay(e);
+      startPeel(ex);
+    }
   } else if (target.kind === "dress") {
     S.dragging = true;
     S.lastMoveT = performance.now();
@@ -367,7 +677,7 @@ canvas.addEventListener("pointermove", (e) => {
     const amount = drag.length() / PEEL_DISTANCE;
     const d = ex.dressMesh;
     d.peel.amount = Math.min(amount, 1);
-    // The pull in the painting's own frame (dress-local units).
+    // The pull in the picture's own frame (garment-local units).
     d.peel.pull.x = (drag.dot(ex.right) / ex.paintPose.scale) * 0.6;
     d.peel.pull.y = (drag.y / ex.paintPose.scale) * 0.6;
     if (amount >= 1) detach(ex);
@@ -392,26 +702,31 @@ canvas.addEventListener("pointermove", (e) => {
     S.lastMoveT = now;
     if (!ex.rotated && Math.abs(dx) > 2) {
       ex.rotated = true;
-      log("first_rotate", { dress: ex.dress.id }, { once: true });
+      log("first_rotate", { dress: idOf(ex) }, { once: true });
     }
     return;
   }
-  const target = pick();
+  const target = pick(e);
   S.hovering = target;
   if (target?.kind === "hem") log("hem_hover", { dress: target.ex.dress.id }, { once: true });
+  if (target?.kind === "garment") log("hem_hover", {}, { once: true });
   panel.hover(target?.kind === "panel" ? target.id : null);
   mirror.hover(target?.kind === "mirror" ? target.id : null);
   updateCursor(target);
 });
 
+// Let go before it tore free: it settles back into its picture.
+function cancelPeel(ex) {
+  ex.mode = "painting";
+  S.active = null;
+}
+
 canvas.addEventListener("pointerup", (e) => {
   setRay(e);
   const ex = S.active;
   if (ex?.mode === "peeling") {
-    // Released before it tore free: the paint settles back into the canvas.
-    ex.mode = "painting";
-    S.active = null;
-    log("peel_cancel", { dress: ex.dress.id, amount: Number(ex.dressMesh.peel.amount.toFixed(2)) });
+    log("peel_cancel", { dress: idOf(ex), amount: Number(ex.dressMesh.peel.amount.toFixed(2)) });
+    cancelPeel(ex);
   }
   S.looking = false;
   if (S.dragging) {
@@ -422,31 +737,40 @@ canvas.addEventListener("pointerup", (e) => {
   const pressed = S.pressed;
   S.pressed = null;
   if (pressed) {
-    const target = pick();
+    const target = pickScene();
     if (pressed.kind === "tag" && target?.kind === "tag") openLabel(target.ex);
     if (pressed.kind === "panel" && target?.kind === "panel" && target.id === pressed.id) panel.activate(pressed.id);
     if (pressed.kind === "mirror" && target?.kind === "mirror" && target.id === pressed.id) mirror.activate(pressed.id);
   }
-  updateCursor(pick());
+  updateCursor(pick(e));
 });
 
 canvas.addEventListener("pointercancel", () => {
-  if (S.active?.mode === "peeling") {
-    S.active.mode = "painting";
-    S.active = null;
-  }
+  if (S.active?.mode === "peeling") cancelPeel(S.active);
   S.dragging = S.looking = false;
   S.pressed = null;
 });
+canvas.addEventListener("pointerleave", () => look.setPointer(null));
 
-// Where a dress hangs once pulled out: beside its portrait, on the side the
-// wearer stands, so the empty patch stays in view; facing the wearer.
+// Where a garment hangs once pulled out, facing the wearer. A gallery dress:
+// beside its photograph, on the side the wearer stands, so the empty patch
+// stays in view. A garment from the camera: in front of the picture, left
+// of centre, leaving the right for its label.
 function heldPose(ex) {
-  const scale = ex.paintPose.scale * HELD_GROWTH;
-  const centre = ex.slot.position;
-  const side = Math.sign(tmpV.copy(camera.position).sub(centre).dot(ex.right)) || -1;
-  const pos = centre.clone().addScaledVector(ex.normal, 0.45).addScaledVector(ex.right, side * 0.72);
-  pos.y = HELD_CENTRE_Y + scale / 2;
+  let pos;
+  let scale;
+  if (ex.found) {
+    const viewH = 2 * HELD_AT * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    const viewW = viewH * camera.aspect;
+    scale = Math.min(HELD_FILL * viewH, (0.4 * viewW) / (2 * ex.assets.shape.W));
+    pos = new THREE.Vector3(-0.17 * viewW, camera.position.y + 0.04 * viewH + scale / 2, -HELD_AT);
+  } else {
+    scale = ex.paintPose.scale * HELD_GROWTH;
+    const centre = ex.slot.position;
+    const side = Math.sign(tmpV.copy(camera.position).sub(centre).dot(ex.right)) || -1;
+    pos = centre.clone().addScaledVector(ex.normal, 0.45).addScaledVector(ex.right, side * 0.72);
+    pos.y = HELD_CENTRE_Y + scale / 2;
+  }
   const yaw = Math.atan2(camera.position.x - pos.x, camera.position.z - pos.z);
   return { pos, yaw, scale };
 }
@@ -459,21 +783,43 @@ function detach(ex) {
   // Turn the short way round.
   ex.held.yaw = ex.paintPose.yaw + THREE.MathUtils.euclideanModulo(ex.held.yaw - ex.paintPose.yaw + Math.PI, Math.PI * 2) - Math.PI;
   sound.tear();
-  log("detached", { dress: ex.dress.id });
+  log("detached", { dress: idOf(ex) });
   $("invite").classList.add("gone");
+  if (ex.found) identify(ex);
 }
 
-// Another dress was pulled: this one flies back into its painting.
+// Another garment was pulled: a gallery dress flies back into its
+// photograph; one from the camera has no picture to go back to and goes.
 function sendBack(ex) {
   if (panel.isOpen) panel.close();
   if (mirror.isOpen) mirror.close();
   if (ex.mode === "painting") return;
-  ex.mode = "returning";
   ex.animT = 0;
   const g = ex.dressMesh.group;
+  if (ex.found) {
+    ex.mode = "leaving";
+    ex.from = { scale: g.scale.x };
+    return;
+  }
+  ex.mode = "returning";
   ex.from = { pos: g.position.clone(), yaw: g.rotation.y, scale: g.scale.x, morph: ex.dressMesh.morph };
   ex.from.yaw = ex.paintPose.yaw + THREE.MathUtils.euclideanModulo(ex.from.yaw - ex.paintPose.yaw + Math.PI, Math.PI * 2) - Math.PI;
   ex.dressMesh.peel = restPeel();
+}
+
+// A pose in front of the wearer, where they are looking: `ahead` metres
+// off, `aside` metres to their right, `below` under eye level.
+function facing(ahead, aside, below) {
+  const fwd = camera.getWorldDirection(new THREE.Vector3());
+  fwd.y = 0;
+  fwd.normalize();
+  const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
+  const pos = camera.position.clone().addScaledVector(fwd, ahead).addScaledVector(right, aside);
+  pos.y = camera.position.y - below;
+  const at = new THREE.Object3D();
+  at.position.copy(pos);
+  at.lookAt(camera.position.x, pos.y, camera.position.z);
+  return { pos, quat: at.quaternion.clone() };
 }
 
 function openLabel(ex) {
@@ -485,44 +831,34 @@ function openLabel(ex) {
   };
   // Where the wearer is looking (they just pinched the label), a little
   // right and below eye level, under a metre away, the way the Lens does it.
-  const fwd = camera.getWorldDirection(new THREE.Vector3());
-  fwd.y = 0;
-  fwd.normalize();
-  const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
   const dist = Math.hypot(d.group.position.x - camera.position.x, d.group.position.z - camera.position.z);
-  const pos = camera.position.clone().addScaledVector(fwd, Math.min(dist * 0.6, 0.95)).addScaledVector(right, 0.15);
-  pos.y = camera.position.y - 0.1;
-  const look = new THREE.Object3D();
-  look.position.copy(pos);
-  look.lookAt(camera.position.x, pos.y, camera.position.z);
-  panel.open(ex.dress, from, { pos, quat: look.quaternion.clone() });
+  panel.open(ex.found ? null : ex.dress, from, facing(Math.min(dist * 0.6, 0.95), ex.found ? 0.24 : 0.15, 0.1), ex.found?.lookup);
 }
 
-// The mirror takes the label's place: centred where the wearer looks, far
-// enough off that the whole glass and its buttons are in view, as on the
-// glasses. Closing it brings the label back.
-function openMirror(dress) {
-  const ex = exhibits.find((e) => e.dress.id === dress.id);
+// The mirror takes the label's place, far enough off that the whole glass
+// and its buttons are in view, as on the glasses. In the gallery it stands
+// where the wearer looks; in front of the camera's picture it stands to the
+// right of the held garment. Closing it brings the label back.
+function openMirror(ex) {
   panel.close();
-  const fwd = camera.getWorldDirection(new THREE.Vector3());
-  fwd.y = 0;
-  fwd.normalize();
-  const pos = camera.position.clone().addScaledVector(fwd, 1.5);
-  pos.y = camera.position.y - 0.05;
-  const look = new THREE.Object3D();
-  look.position.copy(pos);
-  look.lookAt(camera.position.x, pos.y, camera.position.z);
-  mirror.open(dress, ex.assets, { pos, quat: look.quaternion.clone() });
+  const p = ex.dress;
+  // "The Lightweight T-Shirt" needs no second article.
+  const subject = p
+    ? { id: p.id, name: /^the /i.test(p.name) ? p.name : `the ${p.name}` }
+    : { id: null, name: "this piece", garment: ex.found.cut.cutout };
+  mirror.open(subject, ex.assets, facing(1.5, ex.found ? 0.42 : 0, 0.05));
 }
 
 function reset({ logIt = true } = {}) {
   for (const ex of exhibits) restExhibit(ex);
+  for (const ex of [...founds]) removeFound(ex);
+  look.release();
   S.active = null;
   S.dragging = S.looking = false;
   S.pressed = null;
   panel.reset();
   mirror.close();
-  walker.reset(START);
+  if (mode === "gallery") walker.reset(START);
   $("invite").classList.remove("gone");
   if (logIt) log("reset");
   rehearsal.restart();
@@ -530,7 +866,7 @@ function reset({ logIt = true } = {}) {
 
 window.addEventListener("keydown", (e) => {
   if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
-  if (walker.key(e, true)) {
+  if (mode === "gallery" && walker.key(e, true)) {
     e.preventDefault();
     return;
   }
@@ -538,10 +874,12 @@ window.addEventListener("keydown", (e) => {
   if (k === "r") reset();
   if (k === "l") $("btn-lab").click();
   if (k === "t") $("btn-rehearsal").click();
+  if (k === "g") (mode === "gallery" ? $("mode-look") : $("mode-gallery")).click();
   if (k === "o") {
     const box = $("opt-optics");
     box.checked = !box.checked;
     optics = box.checked;
+    syncOptics();
   }
 });
 window.addEventListener("keyup", (e) => walker.key(e, false));
@@ -562,13 +900,18 @@ function stepExhibit(ex, dt, time) {
   d.setHemGlow(ex.hemHover);
 
   if (ex.mode === "painting" && d.peel.amount > 0) {
-    // Springs back into the canvas with a little wobble.
+    // Springs back into its picture with a little wobble.
     ex.peelVel += (-140 * d.peel.amount - 16 * ex.peelVel) * dt;
     d.peel.amount = Math.max(0, d.peel.amount + ex.peelVel * dt);
     if (d.peel.amount < 0.001) {
       d.peel = restPeel();
       ex.peelVel = 0;
     }
+  }
+  // Back in the camera's picture, a cut-out is just the picture again.
+  if (ex.found && ex.mode === "painting" && d.peel.amount === 0) {
+    removeFound(ex);
+    return;
   }
 
   if (ex.mode === "detaching") {
@@ -584,6 +927,11 @@ function stepExhibit(ex, dt, time) {
     g.scale.setScalar(THREE.MathUtils.lerp(ex.paintPose.scale, ex.held.scale, e));
     g.rotation.set(0, THREE.MathUtils.lerp(ex.paintPose.yaw, ex.held.yaw, e), 0);
     d.morph = easeOutBack(smoothstep(0.2, 0.92, t));
+    // Once the garment is clear of it, the camera's picture moves again.
+    if (ex.found && !ex.found.released && t > 0.55) {
+      ex.found.released = true;
+      look.release();
+    }
     if (t >= 1) {
       d.morph = 1;
       d.peel = restPeel();
@@ -602,6 +950,15 @@ function stepExhibit(ex, dt, time) {
     if (ex.animT >= 1) restExhibit(ex);
   }
 
+  if (ex.mode === "leaving") {
+    ex.animT = Math.min(1, ex.animT + dt / 0.35);
+    g.scale.setScalar(ex.from.scale * (1 - easeInOut(ex.animT)) + 1e-4);
+    if (ex.animT >= 1) {
+      removeFound(ex);
+      return;
+    }
+  }
+
   if (ex.mode === "held") {
     if (!S.dragging) {
       ex.yaw += ex.yawVel * dt;
@@ -615,16 +972,26 @@ function stepExhibit(ex, dt, time) {
     if (!ex.discovered && backFacing(ex) > 0.55) {
       ex.discovered = true;
       sound.chime();
-      log("back_discovered", { dress: ex.dress.id, unprompted: !ex.hintShown, seconds_held: Number((time - ex.heldSince).toFixed(1)) });
+      log("back_discovered", { dress: idOf(ex), unprompted: !ex.hintShown, seconds_held: Number((time - ex.heldSince).toFixed(1)) });
     }
     if ($("opt-hint").checked && !ex.discovered && !ex.hintShown && time - ex.heldSince > HINT_AFTER) {
       ex.hintShown = true;
       ex.yawVel += 3.2;
-      log("hint_shown", { dress: ex.dress.id });
+      log("hint_shown", { dress: idOf(ex) });
     }
     // The tag breathes once the back has been seen, to invite a pinch.
     const tagHover = S.hovering?.kind === "tag" && S.hovering.ex === ex;
     d.tag.scale.setScalar(tagHover ? 1.15 : ex.discovered ? 1 + 0.05 * Math.sin(time * 4) : 1);
+  }
+  if (ex.shade) {
+    // Behind the garment as the wearer sees it, however it is turned.
+    const out = ex.mode === "held" || ex.mode === "detaching" ? 1 : 0;
+    const m = ex.shade.material;
+    m.opacity += (out - m.opacity) * Math.min(1, dt * 3);
+    const s = g.scale.x;
+    tmpV.set(g.position.x, g.position.y - s / 2, g.position.z);
+    ex.shade.position.copy(tmpV).addScaledVector(tmpV.sub(camera.position).normalize(), 0.3);
+    ex.shade.scale.set(s * (2 * ex.assets.shape.W + 0.8), s * 1.7, 1);
   }
   if (ex.mode !== "painting" || d.peel.amount > 0 || ex.hemHover > 0.001 || ex.needsUpdate !== false) {
     d.update();
@@ -633,13 +1000,29 @@ function stepExhibit(ex, dt, time) {
 }
 
 function step(dt, time) {
-  walker.update(dt);
-  for (const ex of exhibits) stepExhibit(ex, dt, time);
+  if (mode === "gallery") {
+    walker.update(dt);
+    for (const ex of exhibits) stepExhibit(ex, dt, time);
+  } else {
+    look.update(dt, time);
+    for (const ex of [...founds]) stepExhibit(ex, dt, time);
+  }
   panel.update(dt, time);
   mirror.update(dt, time);
+  placeCaption();
+  syncStart();
 }
 
 function render() {
+  if (mode === "look") {
+    // Only what the Lens adds: the camera's picture shows through.
+    scene.background = null;
+    renderer.setClearColor(0x000000, 0);
+    camera.layers.enableAll();
+    renderer.setRenderTarget(null);
+    renderer.render(scene, camera);
+    return;
+  }
   if (!optics) {
     scene.background = ROOM_COLOR;
     camera.layers.enableAll();
@@ -679,6 +1062,12 @@ function resize() {
 window.addEventListener("resize", resize);
 resize();
 
+// Start where the address says (?mode=gallery), else looking. The camera
+// opens by itself only if it was allowed before; otherwise the start card
+// asks.
+setMode(new URLSearchParams(location.search).get("mode") === "gallery" ? "gallery" : "look");
+if (mode === "look" && (await cam.permission()) === "granted") startLook();
+
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
   step(dt, clock.elapsedTime);
@@ -694,11 +1083,14 @@ function toScreen(v) {
 // Read-only state for automated rehearsal checks: where things are on
 // screen and what the flow is doing.
 window.__demo = {
+  get scene() {
+    return mode;
+  },
   get mode() {
     return S.active?.mode ?? "painting";
   },
   get active() {
-    return S.active?.dress.id ?? null;
+    return S.active ? idOf(S.active) : null;
   },
   get discovered() {
     return S.active?.discovered ?? false;
@@ -714,6 +1106,21 @@ window.__demo = {
   },
   get backFacing() {
     return S.active ? backFacing(S.active) : null;
+  },
+  // Look mode: the stage, the pullable garment covering most of the view,
+  // and what the held garment turned out to be.
+  get look() {
+    return look.state;
+  },
+  garment() {
+    return look.probe();
+  },
+  get lookup() {
+    const l = S.active?.found?.lookup;
+    return l ? { status: l.status, index: l.index, guess: l.guess, kind: l.kind, items: l.items.map((i) => ({ id: i.id, name: i.name, match: i.match, price: i.price })) } : null;
+  },
+  get caption() {
+    return captionEl.hidden ? null : captionEl.innerText.replace(/\s*\n\s*/g, " | ");
   },
   camera() {
     return { x: camera.position.x, z: camera.position.z, yaw: walker.yaw, pitch: walker.pitch };

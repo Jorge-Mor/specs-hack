@@ -1,12 +1,15 @@
-// The mirror: a gilded cheval glass that stands beside you. Live, it shows
-// the laptop webcam the way a mirror would, with the chosen dress pinned to
-// your shoulders and hips (MediaPipe pose, vendored, runs offline). "Try it
-// on" sends one photo and the dress to the backend, which asks FASHN's
-// virtual try-on for a picture of you wearing it; the glass then shows that.
-// The camera stops as soon as the mirror closes, and photos are never kept.
+// The mirror: a cheval glass that stands in front of you. Live, it shows the
+// camera the way a mirror would, with the garment pinned to your shoulders
+// and hips (MediaPipe pose, vendored, runs offline). "Try it on" sends one
+// photo and the garment to the backend, which asks FASHN's virtual try-on
+// for a picture of you wearing it; the glass then shows that. The mirror
+// shares the camera with the look stage (camera.js) and lets go of it when
+// it closes; photos are never kept.
 import * as THREE from "three";
 import { FilesetResolver, PoseLandmarker } from "../vendor/mediapipe/vision_bundle.mjs";
 import * as api from "./api.js";
+import { camera, cameraError } from "./camera.js";
+import { PAPER, INK, SOFT, SERIF, SANS, pill } from "./theme.js";
 
 // The glass and the bar under it, in millimetres (= canvas pixels).
 const GW = 620;
@@ -16,12 +19,8 @@ const CW = GW;
 const CH = GH + BAR;
 export const MIRROR_SIZE = { w: CW / 1000, h: CH / 1000 };
 
-const GOLD = "#e9c46a";
-const CREAM = "#f4ead5";
-const MUTED = "#a39e92";
-const BAD = "#ff8f7d";
-const SERIF = "Didot, 'Bodoni 72', Georgia, serif";
-const SANS = "'Avenir Next', 'Helvetica Neue', Helvetica, sans-serif";
+const LIGHT = "#f5f0e6";
+const ALERT = "#ffb4a6";
 
 // Standing anthropometry, as fractions of height from the top of the head:
 // shoulder joints and hip joints (where MediaPipe puts its landmarks), and
@@ -56,8 +55,25 @@ function landmarker() {
 
 const lerp = (a, b, t) => a + (b - a) * t;
 
+// Where a garment's shoulder and hip joints fall on it (v: 0 at its top, 1
+// at its hem) and how far apart the shoulder joints are, in garment heights.
+// A catalog dress knows where its model stood in the photo. A cut-out from
+// the camera only knows what kind of garment it is and how wide its body is.
+function anchors(assets) {
+  const F = assets.shape.FIGURE;
+  if (F) {
+    const tall = F.v1 - F.v0;
+    return { vS: F.v0 + SHOULDER * tall, vH: F.v0 + HIP * tall, span: SHOULDER_SPAN * tall };
+  }
+  const body = assets.body;
+  if (assets.kind === "one-piece") return { vS: 0.05, vH: 0.42, span: 1.4 * body };
+  // Trousers and skirts hang from the hips: the shoulders are a torso above.
+  if (assets.kind === "bottom") return { vS: -0.5, vH: 0.04, span: 1.5 * body };
+  return { vS: 0.08, vH: 0.92, span: 1.6 * body };
+}
+
 export class Mirror {
-  // onEvent(type, data): rehearsal log. onClosed(dress): the wearer closed
+  // onEvent(type, data): rehearsal log. onClosed(subject): the wearer closed
   // the mirror (not a reset).
   constructor({ onEvent, onClosed, sound }) {
     this.onEvent = onEvent;
@@ -80,9 +96,9 @@ export class Mirror {
     );
     this.front.name = "mirror-glass";
     this.group.add(this.front);
-    // Gilded frame and a foot, so it stands like a cheval glass.
-    const gilt = new THREE.MeshStandardMaterial({ color: 0xb08a43, metalness: 0.8, roughness: 0.3 });
-    const t = 0.045;
+    // A slim bronze frame, so it stands like a cheval glass.
+    const bronze = new THREE.MeshStandardMaterial({ color: 0x4a3f33, metalness: 0.85, roughness: 0.32 });
+    const t = 0.02;
     const { w, h } = MIRROR_SIZE;
     for (const [bw, bh, x, y] of [
       [w + 2 * t, t, 0, h / 2 + t / 2],
@@ -90,8 +106,8 @@ export class Mirror {
       [t, h, -w / 2 - t / 2, 0],
       [t, h, w / 2 + t / 2, 0],
     ]) {
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, 0.04), gilt);
-      bar.position.set(x, y, -0.015);
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, 0.03), bronze);
+      bar.position.set(x, y, -0.01);
       this.group.add(bar);
     }
     this.group.visible = false;
@@ -103,19 +119,29 @@ export class Mirror {
     this.buttons = [];
     this.hoverId = null;
     this.state = "off"; // off → starting → live → fitting → result | error
-    this.fit = null; // smoothed dress placement on the glass
+    this.fit = null; // smoothed garment placement on the glass
     this.lastDetect = -1;
     this.pose = null;
     this.seq = 0;
+
+    camera.onSwitch((stream) => {
+      if (!this.stream) return;
+      this.stream = stream;
+      this.video.srcObject = stream;
+      this.video.play().catch(() => {});
+    });
   }
 
   get isOpen() {
     return this.group.visible;
   }
 
-  // dress: catalog entry; assets: loadDressAssets result; pose: {pos, quat}.
-  async open(dress, assets, pose) {
-    this.dress = dress;
+  // subject: what is tried on: {id, name} for a product (catalog or found),
+  // or {id: null, name, garment} with a cut-out (data URI) nobody could find
+  // online. assets: {shape, textures, …} of the garment as it is held.
+  // pose: {pos, quat} where the mirror stands.
+  async open(subject, assets, pose) {
+    this.dress = subject;
     this.assets = assets;
     this.group.position.copy(pose.pos);
     this.group.quaternion.copy(pose.quat);
@@ -123,29 +149,23 @@ export class Mirror {
     this.result = null;
     this.error = null;
     this.fit = null;
-    this.onEvent("mirror_opened", { dress: dress.id });
-    if (this.stream) {
-      this.state = "live";
-      return;
-    }
+    this.pose = null;
+    this.onEvent("mirror_opened", { dress: subject.id });
     this.state = "starting";
     const seq = ++this.seq;
     try {
-      const [stream] = await Promise.all([
-        navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" }, audio: false }),
-        landmarker(),
-      ]);
-      if (seq !== this.seq || !this.group.visible) {
-        stream.getTracks().forEach((t) => t.stop());
-        return;
-      }
+      const [stream] = await Promise.all([camera.acquire(this), landmarker()]);
+      if (seq !== this.seq) return;
       this.stream = stream;
       this.video.srcObject = stream;
       await this.video.play();
+      if (seq !== this.seq) return;
       this.state = "live";
     } catch (err) {
+      if (seq !== this.seq) return; // closed while the camera was opening
+      camera.release(this);
       this.state = "error";
-      this.error = err?.name === "NotAllowedError" ? "The mirror needs the camera. Allow it in the browser and try again." : `No camera: ${err?.message ?? err}`;
+      this.error = cameraError(err);
     }
   }
 
@@ -154,11 +174,9 @@ export class Mirror {
     this.group.visible = false;
     this.state = "off";
     this.result = null;
-    if (this.stream) {
-      this.stream.getTracks().forEach((t) => t.stop());
-      this.stream = null;
-      this.video.srcObject = null;
-    }
+    this.stream = null;
+    this.video.srcObject = null;
+    camera.release(this);
   }
 
   hit(uv) {
@@ -175,9 +193,10 @@ export class Mirror {
   async activate(id) {
     this.sound.tick();
     if (id === "close") {
-      this.onEvent("mirror_closed", { dress: this.dress.id });
+      const subject = this.dress;
+      this.onEvent("mirror_closed", { dress: subject.id });
       this.close();
-      this.onClosed(this.dress);
+      this.onClosed(subject);
     } else if (id === "again") {
       this.result = null;
       this.error = null;
@@ -218,17 +237,13 @@ export class Mirror {
     this.pose = { lm: p, cx: (p[L_SHOULDER].x + p[R_SHOULDER].x) / 2 };
   }
 
-  // Where the dress goes on the glass: its top-centre, its scale (glass
-  // pixels per dress height) and its tilt, from the shoulders and, when
-  // they're in view, the hips. The dress's own photo tells us where its
-  // shoulders and hips sat on the model.
+  // Where the garment goes on the glass: its top-centre, its scale (glass
+  // pixels per garment height) and its tilt, from the shoulders and, when
+  // they're in view, the hips.
   placeDress(c) {
     if (!this.pose) return null;
     const { lm } = this.pose;
-    const F = this.assets.shape.FIGURE;
-    const tall = F.v1 - F.v0;
-    const vS = F.v0 + SHOULDER * tall;
-    const vH = F.v0 + HIP * tall;
+    const { vS, vH, span: garmentSpan } = anchors(this.assets);
     const ls = this.toGlass(lm[L_SHOULDER], c);
     const rs = this.toGlass(lm[R_SHOULDER], c);
     const sMid = { x: (ls.x + rs.x) / 2, y: (ls.y + rs.y) / 2 };
@@ -236,7 +251,7 @@ export class Mirror {
     const span = Math.hypot(across.x, across.y);
     let down = { x: -across.y / span, y: across.x / span };
     if (down.y < 0) down = { x: -down.x, y: -down.y };
-    let k = span / (SHOULDER_SPAN * tall);
+    let k = span / garmentSpan;
     if (lm[L_HIP].visibility > 0.6 && lm[R_HIP].visibility > 0.6) {
       const lh = this.toGlass(lm[L_HIP], c);
       const rh = this.toGlass(lm[R_HIP], c);
@@ -254,7 +269,7 @@ export class Mirror {
     };
   }
 
-  drawLive(time) {
+  drawLive() {
     const ctx = this.ctx;
     const c = this.crop();
     ctx.save();
@@ -279,7 +294,7 @@ export class Mirror {
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate(angle);
-      ctx.scale(-1, 1); // a mirror shows the dress the other way round too
+      ctx.scale(-1, 1); // a mirror shows the garment the other way round too
       ctx.globalAlpha = 0.97;
       ctx.drawImage(this.assets.textures.front.image, -W * k, 0, 2 * W * k, k);
       ctx.restore();
@@ -310,16 +325,16 @@ export class Mirror {
   async tryOn() {
     if (this.state !== "live") return;
     const seq = ++this.seq;
+    const subject = this.dress;
     this.frozen = document.createElement("canvas");
     this.frozen.width = GW;
     this.frozen.height = GH;
     this.frozen.getContext("2d").drawImage(this.canvas, 0, 0, GW, GH, 0, 0, GW, GH);
     this.state = "fitting";
     this.busySince = performance.now();
-    const photo = this.photo();
-    const out = await api.tryOn(this.dress.id, photo);
+    const out = await api.tryOn(subject.id ? { dress: subject.id } : { garment: subject.garment }, this.photo());
     const seconds = (performance.now() - this.busySince) / 1000;
-    this.onEvent("tryon_result", { dress: this.dress.id, status: out.status, code: out.code, seconds: Number(seconds.toFixed(1)) });
+    this.onEvent("tryon_result", { dress: subject.id, status: out.status, code: out.code, seconds: Number(seconds.toFixed(1)) });
     if (seq !== this.seq) return; // closed meanwhile
     if (out.status === "done") {
       const img = new Image();
@@ -338,53 +353,33 @@ export class Mirror {
 
   // ── Drawing ──────────────────────────────────────────────────────────────
 
-  glassNote(text, color = CREAM) {
+  glassNote(text, color = LIGHT) {
     const ctx = this.ctx;
     ctx.save();
-    ctx.fillStyle = "rgba(10,10,14,0.6)";
-    ctx.fillRect(0, GH / 2 - 60, GW, 120);
-    ctx.fillStyle = color;
-    ctx.font = `24px ${SANS}`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
+    ctx.font = `23px ${SANS}`;
     const words = text.split(" ");
     const lines = [];
     let line = "";
     for (const w of words) {
       const t = line ? `${line} ${w}` : w;
-      if (ctx.measureText(t).width > GW - 60 && line) {
+      if (ctx.measureText(t).width > GW - 90 && line) {
         lines.push(line);
         line = w;
       } else line = t;
     }
     lines.push(line);
+    const h = 56 + lines.length * 32;
+    ctx.fillStyle = "rgba(12,11,10,0.62)";
+    ctx.fillRect(0, GH / 2 - h / 2, GW, h);
+    ctx.fillStyle = color;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
     lines.forEach((l, i) => ctx.fillText(l, GW / 2, GH / 2 + (i - (lines.length - 1) / 2) * 32));
     ctx.restore();
   }
 
   button(id, x, y, w, h, label, { primary = false, enabled = true } = {}) {
-    const ctx = this.ctx;
-    const hover = this.hoverId === id && enabled;
-    ctx.save();
-    ctx.beginPath();
-    ctx.roundRect(x, y, w, h, 14);
-    if (primary) {
-      ctx.fillStyle = enabled ? (hover ? "#f6d98c" : GOLD) : "#5a5444";
-      ctx.fill();
-      ctx.fillStyle = "#14161f";
-    } else {
-      ctx.fillStyle = hover ? "rgba(233,196,106,0.18)" : "rgba(255,255,255,0.05)";
-      ctx.fill();
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = enabled ? GOLD : "#5a5444";
-      ctx.stroke();
-      ctx.fillStyle = enabled ? CREAM : MUTED;
-    }
-    ctx.font = `600 26px ${SANS}`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(label, x + w / 2, y + h / 2 + 1);
-    ctx.restore();
+    pill(this.ctx, x, y, w, h, label, { primary, enabled, hover: this.hoverId === id });
     this.buttons.push({ id, x, y, w, h, enabled });
   }
 
@@ -393,11 +388,11 @@ export class Mirror {
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(time * 4);
-    ctx.strokeStyle = GOLD;
-    ctx.lineWidth = 6;
+    ctx.strokeStyle = LIGHT;
+    ctx.lineWidth = 4;
     ctx.lineCap = "round";
     ctx.beginPath();
-    ctx.arc(0, 0, 34, 0, Math.PI * 1.4);
+    ctx.arc(0, 0, 32, 0, Math.PI * 1.4);
     ctx.stroke();
     ctx.restore();
   }
@@ -405,23 +400,24 @@ export class Mirror {
   draw(time) {
     const ctx = this.ctx;
     this.buttons = [];
-    ctx.fillStyle = "#0d0d10";
+    ctx.fillStyle = "#0d0c0b";
     ctx.fillRect(0, 0, CW, CH);
 
     const s = this.state;
-    if (s === "live") this.drawLive(time);
+    const name = this.dress.name;
+    if (s === "live") this.drawLive();
     else if (s === "fitting") {
       ctx.drawImage(this.frozen, 0, 0);
-      ctx.fillStyle = "rgba(10,10,14,0.55)";
+      ctx.fillStyle = "rgba(12,11,10,0.55)";
       ctx.fillRect(0, 0, GW, GH);
       this.spinner(GW / 2, GH / 2 - 40, time);
-      ctx.fillStyle = CREAM;
-      ctx.font = `26px ${SANS}`;
+      ctx.fillStyle = LIGHT;
+      ctx.font = `italic 30px ${SERIF}`;
       ctx.textAlign = "center";
-      ctx.fillText(`Fitting the ${this.dress.name}…`, GW / 2, GH / 2 + 40);
-      ctx.fillStyle = MUTED;
-      ctx.font = `19px ${SANS}`;
-      ctx.fillText(`${Math.floor((performance.now() - this.busySince) / 1000)} s · usually 15 s, up to a minute`, GW / 2, GH / 2 + 74);
+      ctx.fillText("Fitting it to you…", GW / 2, GH / 2 + 44);
+      ctx.fillStyle = "rgba(245,240,230,0.7)";
+      ctx.font = `18px ${SANS}`;
+      ctx.fillText(`${Math.floor((performance.now() - this.busySince) / 1000)} s · usually 15 s, up to a minute`, GW / 2, GH / 2 + 78);
     } else if (s === "result") {
       // Fit the photo inside the glass, as a photo (not mirrored).
       const img = this.result;
@@ -432,40 +428,39 @@ export class Mirror {
     } else if (s === "starting") {
       this.glassNote("Waking the mirror (camera and pose model)…");
     } else if (s === "error") {
-      this.glassNote(this.error, BAD);
+      this.glassNote(this.error, ALERT);
     }
 
     // Glass sheen.
     const sheen = ctx.createLinearGradient(0, 0, GW, GH);
-    sheen.addColorStop(0, "rgba(255,255,255,0.08)");
+    sheen.addColorStop(0, "rgba(255,255,255,0.09)");
     sheen.addColorStop(0.35, "rgba(255,255,255,0)");
     ctx.fillStyle = sheen;
     ctx.fillRect(0, 0, GW, GH);
 
     // The bar under the glass: what this is and what you can do.
-    ctx.fillStyle = "#14161f";
+    ctx.fillStyle = PAPER;
     ctx.fillRect(0, GH, CW, BAR);
     ctx.textAlign = "left";
     ctx.textBaseline = "alphabetic";
-    ctx.fillStyle = GOLD;
-    ctx.font = `italic 24px ${SERIF}`;
-    const title = s === "result" ? `You, in the ${this.dress.name}` : this.dress.name;
-    ctx.fillText(title, 28, GH + 40);
-    ctx.fillStyle = MUTED;
-    ctx.font = `16px ${SANS}`;
+    ctx.fillStyle = INK;
+    ctx.font = `italic 25px ${SERIF}`;
+    ctx.fillText(s === "result" ? `You, in ${name}` : name[0].toUpperCase() + name.slice(1), 28, GH + 42, CW - 56);
+    ctx.fillStyle = SOFT;
+    ctx.font = `15.5px ${SANS}`;
     const note =
       s === "result"
         ? "AI try-on by FASHN: a preview, not a fitting."
         : this.tryonEnabled
-          ? "Live: the dress pinned to you. Try it on for a photo."
+          ? "Live: it's pinned to you. Try it on for a photo."
           : "Live only: the AI photo needs a FASHN key on the server.";
-    ctx.fillText(note, 28, GH + 66);
+    ctx.fillText(note, 28, GH + 68, CW - 56);
     if (s === "result" || s === "error") {
-      this.button("again", 28, GH + 86, 300, 64, "Back to the mirror", { enabled: !!this.stream });
+      this.button("again", 28, GH + 88, 300, 62, "Back to the mirror", { enabled: !!this.stream });
     } else {
-      this.button("photo", 28, GH + 86, 300, 64, "Try it on", { primary: true, enabled: s === "live" && this.tryonEnabled && !!this.fit });
+      this.button("photo", 28, GH + 88, 300, 62, "Try it on", { primary: true, enabled: s === "live" && this.tryonEnabled && !!this.fit });
     }
-    this.button("close", CW - 92, GH + 86, 64, 64, "×");
+    this.button("close", CW - 100, GH + 88, 72, 62, "×");
   }
 
   update(dt, time) {

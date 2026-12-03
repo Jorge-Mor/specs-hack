@@ -113,6 +113,10 @@ func main() {
 		APIKey:  os.Getenv("FASHN_API_KEY"),
 		BaseURL: env("FASHN_BASE_URL", "https://api.fashn.ai"),
 	})
+	s.identify = newIdentifier(identifyConfig{
+		APIKey:  os.Getenv("GOOGLE_VISION_API_KEY"),
+		BaseURL: env("GOOGLE_VISION_BASE_URL", "https://vision.googleapis.com"),
+	})
 	srv := &http.Server{
 		Addr:              net.JoinHostPort(host, port),
 		Handler:           s.routes(),
@@ -128,6 +132,11 @@ func main() {
 		fmt.Println("  mirror: FASHN try-on on")
 	} else {
 		fmt.Println("  mirror: off (set FASHN_API_KEY to turn it on)")
+	}
+	if s.identify.enabled() {
+		fmt.Println("  recognition: Google Vision on")
+	} else {
+		fmt.Println("  recognition: off (set GOOGLE_VISION_API_KEY to turn it on)")
 	}
 	if host == "0.0.0.0" {
 		for _, ip := range lanIPs() {
