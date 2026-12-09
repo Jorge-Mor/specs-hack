@@ -94,6 +94,7 @@ Running it takes more set-up: Snap's Lens Studio, the web page's server, and a w
 | See what we tried and what happened | [Learning log](learning-log.md) |
 | Find a prompt to try, or see how the ShotScout team built theirs | [Prompt notebook](prompts.md) |
 | Set up Lens Studio, look up an API, or check the event schedule | [Brussels developer guide](brussels-guide.md) |
+| Read Snap's docs on building a Lens with an AI agent (CLAD, LEAF, the 3D generators) | [Lens Studio AI docs](lensstudio-docs/README.md) |
 
 ## The event
 
