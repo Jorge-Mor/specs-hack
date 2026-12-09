@@ -420,14 +420,19 @@ function writeSkinned(src, P, rig, skin, outPath) {
   const pad = (4 - (length % 4)) % 4;
   if (pad) { chunks.push(Buffer.alloc(pad)); length += pad; }
   json.buffers[0].byteLength = length;
+  fs.writeFileSync(outPath, glbBytes(json, Buffer.concat(chunks)));
+  return jointPos;
+}
+
+// A GLB file from its JSON and its binary chunk, whose length is a multiple of 4.
+function glbBytes(json, bin) {
   let text = Buffer.from(JSON.stringify(json), "utf8");
   if (text.length % 4) text = Buffer.concat([text, Buffer.alloc(4 - (text.length % 4), 0x20)]);
   const head = Buffer.alloc(12);
-  head.writeUInt32LE(0x46546c67, 0); head.writeUInt32LE(2, 4); head.writeUInt32LE(12 + 8 + text.length + 8 + length, 8);
+  head.writeUInt32LE(0x46546c67, 0); head.writeUInt32LE(2, 4); head.writeUInt32LE(12 + 8 + text.length + 8 + bin.length, 8);
   const jh = Buffer.alloc(8); jh.writeUInt32LE(text.length, 0); jh.writeUInt32LE(0x4e4f534a, 4);
-  const bh = Buffer.alloc(8); bh.writeUInt32LE(length, 0); bh.writeUInt32LE(0x004e4942, 4);
-  fs.writeFileSync(outPath, Buffer.concat([head, jh, text, bh, ...chunks]));
-  return jointPos;
+  const bh = Buffer.alloc(8); bh.writeUInt32LE(bin.length, 0); bh.writeUInt32LE(0x004e4942, 4);
+  return Buffer.concat([head, jh, text, bh, bin]);
 }
 
 // Rigs inPath. With outPath it also writes the skinned GLB.
@@ -443,7 +448,7 @@ function rig(inPath, outPath) {
   return { P, tris, found, skin, jointPos };
 }
 
-module.exports = { JOINTS, J, rig };
+module.exports = { JOINTS, J, rig, loadGlb, accessorData, glbBytes };
 
 if (require.main === module) {
   const [inPath, outPath] = process.argv.slice(2);

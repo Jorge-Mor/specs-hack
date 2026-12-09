@@ -40,6 +40,46 @@ Copy this entry when you try something. Add the newest session first.
 - Next change
 ```
 
+### 2026-12-09 · Bo steps out of the frame and dances
+
+- Environment: Lens Studio 5.25.0, signed in. SPECS 27 headless Preview, driven over Lens Studio's MCP server with a simulated hand. Backend not running; the dancer doesn't need it.
+- Asked for: let `DancerController` play Bo's Character Animation clips, put her in the dancer's frame, "and record a video of her coming out of the frame and dancing".
+- Made:
+  - `DancerController` plays clips from the figure's `AnimationPlayer` when `danceClips` and `walkClip` name them: the dances in turn, the walk at the speed she is walking. The script still poses her in the picture, stepping out, standing, backing off and going back, and fades over 0.4 s whenever the source changes. It now runs in `LateUpdate`, after the player has set the clip's pose, so it can read that pose and fade it. With no clips named, the dancer moves as before.
+  - `animate_person.mjs` stands each frame on the lowest point of the posed mesh, keeps a stretch of a clip with `@from-to`, and prints how fast a clip's steps would carry her.
+  - On Jorge's computer the dancer's frame holds Bo (`Assets/Bo/Bo.glb`), with WaveDance, HipHop and Swing to dance and the casual walk's first 6.5 s to walk with. The dancer is disabled beside her. The project is saved.
+  - `~/Projects/bo-experiment/bo-steps-out-and-dances.mp4`: 26 s, 1080 × 1230, captioned, no sound. Bo in the frame, the pull, the step out, the prompted wave dance and hip-hop. Outside the repository, like everything else made from her photo.
+  - `~/Projects/bo-experiment/bo-from-painting-to-stepping-out.mp4`, asked for next: 22 s, the same size, from the wearer's place. The view turns from Sofia to Bo's frame, holds on her as a painting, she looks back when pointed at, the pull, and the camera backs away as she steps out, ending on the wave that opens the wave dance. The turn was captured a frame per camera step; the rest as above.
+- Observed:
+  - `dancer-out` passed with the dancer before the swap, and twice with Bo after it.
+  - The library's clips hold the Bitmoji's hips still and move only its feet. The first bake took the lowest the feet went as the floor, which in hip-hop is the standing pose at either end, so for the rest she floated 12 to 22 cm up. Standing every frame on the mesh's lowest point keeps her within 2 cm of the floor in every clip; hip-hop turned out to be danced in a deep crouch.
+  - The library's walks are on the spot already. The casual walk carries her 0.61 of her height a second, close to the dancer's 85 cm/s, so it plays at 0.85 speed; it turns round after 6.5 s, so only that much was kept.
+  - The prompted clip is in metres and the library's in centimetres; the bake measures each in its own units. Her lowest point stayed within 2 cm of the floor through the prompted spin and bow too.
+- How it was recorded: the capture tool gave 1.5 frames a second. For the recording only, she ran ten times slower in the project's copy of the script, her clips at a tenth of their speed, and `followBeyond` was 10 m so the wider camera didn't send her walking; afterwards the script was copied back from the repository and `followBeyond` set back to 280. The pull plays at twice real speed, her part at her real speed; the gaps were filled by ffmpeg's motion interpolation. Captions were drawn with AppKit, because this ffmpeg has no text filter.
+- Not tried: a clip from a video of Bo, anything on the glasses, and whether the prompted dance's bow reads as one at 2 m.
+- Next: on glasses, check she is visible in room light and where the floor really is; then a ten-second video of Bo dancing through Character Animation's video capture.
+
+### 2026-12-09 · Bo's photo comes to life with Character Animation
+
+- Environment: Lens Studio 5.25.0, signed in. SPECS 27 Preview, driven over Lens Studio's MCP server. SPECS image-to-3D, Gemini through the Remote Service Gateway, and the Character Animation tool's service. Node and three.js on the Mac; no Blender.
+- Asked for: "from a still image or painting we are able to actually animate the person and make them come to life using the Character Animation and 3D Asset Generation", tried on a phone photo of Bo.
+- Made: `lens/Models/animate_person.mjs`, which puts Character Animation clips on a figure rigged by `rig_person.js`. Bo's figure, clips, renders and a 41 s video are in `~/Projects/bo-experiment/`, outside the repository because the photo is of a real person and carries its GPS position.
+- Tried on the way:
+  - Image-to-3D straight from the photo, twice: once asked to keep the crossed arms, once asked for an A-pose. Both kept the photo's pose and stopped at the legs. The first came back flat, 1 cm deep, with a garbled face; the second had depth but stood on a black slab made from the transparent padding.
+  - Gemini (`gemini-3.1-flash-image`) redrew her full length in an A-pose on light grey, in 4 to 9 s, keeping her glasses, hair, smile and blazer, down to the patch on its sleeve. The Lens printed the picture to the log in base64 lines, because Preview has no other way out.
+  - Image-to-3D from that picture, twice: cut out on transparency, and on its grey background. Both stood whole with a back. The cut-out one had dark shapes like headphones over her ears and pale hands; the grey one is the one used.
+- Observed:
+  - The Character Animation tool can't animate a generated figure, only Bitmoji and Body Morph characters. Its clips are FBX files of a 96-bone Bitmoji skeleton in a T-pose. `animate_person.mjs` gives each of the figure's seventeen bones its Bitmoji bone's turn away from rest, so no bone names or rest poses need to match. It took under a second for five clips.
+  - Checked first on the existing dancer: the hip-hop clip played in Preview from the imported GLB, with no script, because Lens Studio gives the import an `AnimationPlayer` holding every clip.
+  - Library clips used: hip-hop dancing, swing dance, showing off new clothes, walking the runway. A clip from a text prompt was ready within a minute of asking.
+  - In Preview Bo was invisible at first: on the additive display only her hands showed. With the texture's shadows lifted she dances hip-hop and the prompted wave dance in front of Sofia's frame, recognisable by her glasses and hair, pale and see-through.
+- Went wrong on the way:
+  - A figure placed at 2.6 m stood behind the photographs, which hang at 2.4 m: only her legs showed under Sofia's frame.
+  - The imported figure carries a scale of 100, so a holder scaled to 150 made her 150 m tall, with the camera inside her.
+  - `CaptureRuntimeView` with `isolate` hides the lights too, so a lit figure comes out as a black silhouette.
+- Not tried: a clip from a video of Bo moving, which the tool also accepts; anything on the glasses.
+- Next: let `DancerController` play clips instead of its sine waves, so any figure can use them (done the same day, above); then try a ten-second video of the real person dancing.
+
 ### 2026-12-02 · The walk-through again, with the dancer
 
 - Environment: Lens Studio 5.25.0, signed in. SPECS 27 headless Preview, driven over Lens Studio's MCP server with a simulated hand.

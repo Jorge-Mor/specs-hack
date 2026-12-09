@@ -12,9 +12,18 @@
 // She is a generated figure (SPECS image-to-3D from a generated picture),
 // given a skeleton by lens/Models/rig_person.js. Its joints have no rotation
 // at rest, so every pose below is plain angles about x (nod, swing forward
-// and back), y (twist) and z (lean, raise sideways), in degrees. Nothing is
-// keyframed: standing, walking and dancing are sums of sines, which is why
-// she can walk at any speed and change her mind mid-step.
+// and back), y (twist) and z (lean, raise sideways), in degrees. Without
+// clips nothing is keyframed: standing, walking and dancing are sums of
+// sines, which is why she can walk at any speed and change her mind mid-step.
+//
+// A figure can also carry Character Animation clips, put on it by
+// lens/Models/animate_person.mjs, which Lens Studio imports into an
+// AnimationPlayer. Name them in danceClips and walkClip and she dances them
+// in turn and walks with the walk, played as fast as she is going; the
+// script still poses her in the picture, stepping out, standing, backing
+// off and going back, and fades from one to the other. The clip's pose is
+// read after the AnimationPlayer has run, so everything here happens in
+// LateUpdate.
 //
 // The floor is taken to be floorBelowEyes under where the wearer's head was
 // when the Lens started. Runs in SPECS 27 Preview (Lens Studio 5.25.0).
@@ -43,6 +52,9 @@ const turnTo = (from: number, to: number) => Math.atan2(Math.sin(to - from), Mat
 const FLAT = 0.02;
 const STEP_OUT_SECONDS = 2.2;
 const RETURN_SECONDS = 1.4;
+// How long a change between the script's pose and a clip, or between two
+// clips, takes.
+const FADE_SECONDS = 0.4;
 const WALK_SPEED = 85; // cm/s at her real height
 const BACK_SPEED = 45;
 const TURN_SPEED = 220 * DEG; // rad/s
@@ -151,6 +163,15 @@ export class DancerController extends BaseScriptComponent {
   @input
   @hint("Beats per minute she dances at")
   danceBpm: number = 84;
+  @input
+  @hint("Clips in her model she dances, one after another; none, and she dances by script")
+  danceClips: string[];
+  @input
+  @hint("The clip in her model she walks after the wearer with; none, and she walks by script")
+  walkClip: string = "";
+  @input
+  @hint("How far the walk clip's steps carry her in a second, as a share of her height: animate_person.mjs prints it")
+  walkClipSpeed: number = 0.6;
 
   private state: DancerState = "painted";
   private joints: { [name: string]: Transform } = {};
@@ -175,13 +196,29 @@ export class DancerController extends BaseScriptComponent {
   // every pose. stanceLift is how much taller that makes her, in model units.
   private stance: Pose = {};
   private stanceLift = 0;
+  // The clips: the player in her model, the clip her pose comes from ("" while
+  // the script poses her), and which dance is next.
+  private player: AnimationPlayer | null = null;
+  private clipNow = "";
+  private danceIndex = 0;
+  // What was last put on her joints, what she was shown when the source last
+  // changed, and how far the fade from that has got (0 to 1).
+  private shown: { [name: string]: quat } = {};
+  private shownHips: vec3 | null = null;
+  private fadeFrom: { [name: string]: quat } = {};
+  private fadeHipsFrom = vec3.zero();
+  private fadeT = 1;
 
   onAwake() {
     this.createEvent("OnStartEvent").bind(() => {
       this.findJoints(this.rig);
       const missing = JOINTS.filter((n) => !this.joints[n]);
       if (missing.length) print("DancerController: joints not found: " + missing.join(", "));
-      else this.findStance();
+      else {
+        this.findStance();
+        this.hipsRest = this.joints["Hips"].getLocalPosition();
+      }
+      this.findClips();
       this.floorY = this.camera.getTransform().getWorldPosition().y - this.floorBelowEyes;
       this.hit.onHoverEnter.add(() => {
         this.hovered = true;
@@ -198,7 +235,7 @@ export class DancerController extends BaseScriptComponent {
       this.resetButton.onTriggerEnd.add(() => this.sendBack());
       this.toPicture();
     });
-    this.createEvent("UpdateEvent").bind(() => this.onUpdate(getDeltaTime()));
+    this.createEvent("LateUpdateEvent").bind(() => this.onUpdate(getDeltaTime()));
   }
 
   // For the tests and for other scripts.
@@ -219,6 +256,47 @@ export class DancerController extends BaseScriptComponent {
   private findJoints(o: SceneObject) {
     if (JOINTS.indexOf(o.name) >= 0) this.joints[o.name] = o.getTransform();
     for (let i = 0; i < o.getChildrenCount(); i++) this.findJoints(o.getChild(i));
+  }
+
+  // The AnimationPlayer in her model, and the named clips it really has.
+  private findClips() {
+    const find = (o: SceneObject): AnimationPlayer | null => {
+      const p = o.getComponent("Component.AnimationPlayer") as AnimationPlayer;
+      if (p) return p;
+      for (let i = 0; i < o.getChildrenCount(); i++) {
+        const hit = find(o.getChild(i));
+        if (hit) return hit;
+      }
+      return null;
+    };
+    this.player = find(this.rig);
+    if (this.player) this.player.stopAll();
+    const has = (n: string) => this.player !== null && this.player.getClip(n) !== null;
+    const named = (this.danceClips || []).concat(this.walkClip ? [this.walkClip] : []);
+    const missing = named.filter((n) => !has(n));
+    if (missing.length) print("DancerController: clips not found: " + missing.join(", "));
+    this.danceClips = (this.danceClips || []).filter(has);
+    if (this.walkClip && !has(this.walkClip)) this.walkClip = "";
+  }
+
+  // Her pose comes from this clip from now on ("" for the script's), faded
+  // in from what she shows now.
+  private useClip(name: string) {
+    if (name === this.clipNow) return;
+    this.startFade();
+    if (this.clipNow && this.player) this.player.stopClip(this.clipNow);
+    this.clipNow = name;
+    if (!name || !this.player) return;
+    const clip = this.player.getClip(name);
+    clip.playbackMode = PlaybackMode.Single;
+    clip.playbackSpeed = 1;
+    this.player.playClipAt(name, 0);
+  }
+
+  private startFade() {
+    for (const name of JOINTS) this.fadeFrom[name] = this.shown[name] || this.joints[name].getLocalRotation();
+    this.fadeHipsFrom = this.shownHips || this.joints["Hips"].getLocalPosition();
+    this.fadeT = 0;
   }
 
   // Generated figures stand in whatever A-pose the picture had: arms held
@@ -350,6 +428,16 @@ export class DancerController extends BaseScriptComponent {
     const life = this.heightCm / 100;
     const cam = this.camera.getTransform().getWorldPosition();
     let lookAtWearer = 0;
+    // A clip that has played to its end gives way to the next dance, or
+    // starts again.
+    if (this.clipNow && this.player && !this.player.getClipIsPlaying(this.clipNow)) {
+      if (this.clipNow !== this.walkClip) this.danceIndex++;
+      this.startFade();
+      this.clipNow = "";
+    }
+    // The clip her pose should come from this frame, and how fast it plays.
+    let want = "";
+    let walkRate = 0;
 
     if (this.state === "painted" || this.state === "leaning") {
       // Let go early and she sinks back into the canvas on a spring.
@@ -410,6 +498,10 @@ export class DancerController extends BaseScriptComponent {
       this.walkWeight = clamp(this.walkWeight + (moving ? dt / 0.35 : -dt / 0.3), 0, 1);
       const dance = this.wantsDance && !moving && this.stateT > 0.6 ? 1 : 0;
       this.danceWeight = clamp(this.danceWeight + (dance ? dt / 0.6 : -dt / 0.35), 0, 1);
+      if (this.walkingNow && this.walkClip) {
+        want = this.walkClip;
+        walkRate = (WALK_SPEED * (life / 1.65) * this.walkWeight) / (this.walkClipSpeed * this.heightCm);
+      } else if (dance && this.danceClips.length) want = this.danceClips[this.danceIndex % this.danceClips.length];
       this.place(new vec3(next.x, this.floorY, next.z), heading, life, 1);
       lookAtWearer = 1 - this.walkWeight * (this.backingNow ? 0 : 1);
     } else {
@@ -425,6 +517,8 @@ export class DancerController extends BaseScriptComponent {
       this.danceWeight = Math.max(0, this.danceWeight - dt / 0.3);
       if (t >= 1) this.toPicture();
     }
+    this.useClip(want);
+    if (want && want === this.walkClip && this.player) this.player.getClip(want).playbackSpeed = walkRate;
 
     // The pose: standing, with walking and dancing mixed in by their weights.
     const [stand, walk, dance] = this.scratch;
@@ -450,20 +544,37 @@ export class DancerController extends BaseScriptComponent {
       this.pose.Head[1] += 0.6 * yaw * lookAtWearer;
       this.pose.Head[0] += pitch * lookAtWearer;
     }
+    // What she shows: the clip's pose, which the AnimationPlayer has just put
+    // on her joints, or the script's; faded in from what she showed when the
+    // source last changed.
+    const fromClip = this.clipNow !== "";
+    this.fadeT = Math.min(1, this.fadeT + dt / FADE_SECONDS);
+    const k = smooth(this.fadeT);
     for (const name of JOINTS) {
+      const joint = this.joints[name];
       const p = this.pose[name];
       // x first, then y, then z: the order rig_person.js was checked with.
-      this.joints[name].setLocalRotation(quat.angleAxis(p[2] * DEG, Z).multiply(quat.angleAxis(p[1] * DEG, Y)).multiply(quat.angleAxis(p[0] * DEG, X)));
+      let q = fromClip ? joint.getLocalRotation() : quat.angleAxis(p[2] * DEG, Z).multiply(quat.angleAxis(p[1] * DEG, Y)).multiply(quat.angleAxis(p[0] * DEG, X));
+      if (k < 1) q = quat.slerp(this.fadeFrom[name], q, k);
+      joint.setLocalRotation(q);
+      this.shown[name] = q;
     }
-    // Bent knees shorten her legs: lower her by what the straighter leg
-    // lost, so that foot stays on the floor, and let each walking step rise
-    // and fall. Dancing, her weight moves over the foot she sways to.
-    const bend = Math.min(this.pose.LeftLeg[0], this.pose.RightLeg[0]) * 0.5 * DEG;
-    const lift = this.stanceLift - 0.47 * (1 - Math.cos(bend)) - 0.012 * ww * Math.abs(Math.sin(this.walkPhase));
     const hips = this.joints["Hips"];
-    const rest = this.hipsRest || (this.hipsRest = hips.getLocalPosition());
-    const swayX = 0.035 * dw * Math.sin(Math.PI * beat * 0.5);
-    hips.setLocalPosition(new vec3(rest.x + swayX, rest.y + lift, rest.z));
+    let at: vec3;
+    if (fromClip) at = hips.getLocalPosition();
+    else {
+      // Bent knees shorten her legs: lower her by what the straighter leg
+      // lost, so that foot stays on the floor, and let each walking step rise
+      // and fall. Dancing, her weight moves over the foot she sways to.
+      const bend = Math.min(this.pose.LeftLeg[0], this.pose.RightLeg[0]) * 0.5 * DEG;
+      const lift = this.stanceLift - 0.47 * (1 - Math.cos(bend)) - 0.012 * ww * Math.abs(Math.sin(this.walkPhase));
+      const rest = this.hipsRest || (this.hipsRest = hips.getLocalPosition());
+      const swayX = 0.035 * dw * Math.sin(Math.PI * beat * 0.5);
+      at = new vec3(rest.x + swayX, rest.y + lift, rest.z);
+    }
+    if (k < 1) at = vec3.lerp(this.fadeHipsFrom, at, k);
+    hips.setLocalPosition(at);
+    this.shownHips = at;
   }
 
   // Where the hips joint sits in the model, before any pose moves it.
