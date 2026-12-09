@@ -70,6 +70,10 @@ python3 -m venv .venv && .venv/bin/pip install -r demo/tools/requirements.txt
 
 Then open `http://localhost:8026/export.html` to redraw the Lens's wall textures and captions. The photos must show the dress straight on from the front and straight on from behind, ideally from the same studio set-up (DVF's `_A1` and `_A3` shots).
 
+### Things that aren't worn
+
+`catalog.json` also has `things`: products painted in the Lens's pictures that aren't dresses. There is one, the house in the Lens's ninth frame: Mini Keramika's [Brussels House BEL 05](https://ceramicminiatures.com/product/ceramic-miniature-of-original-house-in-brussels-bel-05/), a 17 cm ceramic miniature, €67.25 on December 9. A thing has the same fields as a dress and is quoted and ordered the same way, by its `id`. It can't be tried on, and the browser gallery doesn't hang it. Its shop prices shipping at checkout by weight and country, so it has `shipping_varies: true` and its label says shipping isn't included. Ids are unique across dresses and things.
+
 ## What happens in the gallery
 
 1. **Pull the hem.** Hovering lights the hem. Dragging curls the dress off the print while its top stays glued. Let go early and it settles back. Pull about 20 cm and it tears free, leaving bare paper and a line of handwriting ("Ceci n'est pas une robe.") where it was.
@@ -137,7 +141,7 @@ The server enforces the dangerous part as well. After an order comes back `unkno
 ## API (what the Lens calls)
 
 ```text
-GET  /api/catalog                                   → {dresses: [...], checkout: {mode, label, scenarios}, tryon: {enabled}, identify: {enabled}}
+GET  /api/catalog                                   → {dresses: [...], things: [...], checkout: {mode, label, scenarios}, tryon: {enabled}, identify: {enabled}}
 POST /api/identify {photo, cutout? | focus?}        → {status: "found", items: [...], guess, kind, labels, seconds} | {status: "none", guess, …} | {status: "unavailable", message} | {status: "failed", code, message, retryable}
 GET  /api/image/{id}                                → the product's photo, served from this origin
 POST /api/quote  {dress, size, idempotency_key}     → Outcome (status "quoted" carries quote.id and quote.dress)
@@ -145,7 +149,7 @@ POST /api/order  {quote_id, idempotency_key, scenario?} → Outcome
 POST /api/tryon  {dress | garment, photo}           → {status: "done", dress, image, seconds} | {status: "unavailable", message} | {status: "failed", code, message, retryable}
 ```
 
-`dress` is a dress `id` from the catalog or the `id` of an item `/api/identify` found; an unknown one is a 400.
+`dress` is a dress or thing `id` from the catalog or the `id` of an item `/api/identify` found; an unknown one is a 400. Only a dress can be tried on.
 
 `/api/identify` takes the camera's crop around a garment and, optionally, the garment alone on white, both as `data:image/jpeg;base64,` or `data:image/png;base64,` URIs, at most 8 MB together. A camera that can't cut the garment out (the Lens) sends the whole frame and `focus: {x, y, w, h}` in place of `cutout`: the centre and size of the part to look at, as fractions of the photo. The server crops to it, moving a focus that runs over an edge back inside; a focus under 32 px a side is a 400. Each item is a catalog-shaped product (`id, name, maker, store, url, price, currency, sizes, photos`) plus `match` (`exact` or `similar`), `image`, `sizes_known` and `price_known`; with `price_known: false` the price is 0 and shows only at the shop's checkout. `kind` is `top`, `bottom`, `one-piece` or empty. Failure codes: `vision_auth` (Google refused the key; the message carries Google's reason), `vision_limit`, `vision_error`, `timeout`, `busy` (three look-ups already running) and `canceled`.
 
@@ -168,7 +172,7 @@ POST /api/tryon  {dress | garment, photo}           → {status: "done", dress, 
 | `identify_test.go` | Recognition against a fake Vision and fake shops: exact and closest matches, sizes, a shop that blocks the server, a refused key, quoting what was found |
 | `focus_test.go` | The crop: the right pixels, a focus over the edge, a focus too small, and that Vision gets the photo and its focus |
 | `tryon_test.go` | The mirror against a fake FASHN: the request it sends, a photo with no body, no key, a refused key, busy, timeout |
-| `catalog.json` | The dresses in the gallery and what each label shows |
+| `catalog.json` | The dresses in the gallery, the things painted in the Lens's other pictures, and what each label shows |
 | `tools/dress_from_photos.py` | Product photos → dress textures, silhouette, and the wearer around each dress |
 | `web/js/look.js`, `garment.js`, `camera.js` | The look stage: the camera's picture, finding the garment under the pointer, cutting it out, and the one camera the stage and the mirror share |
 | `web/js/shape.js` | Garment geometry from a `shape.json`, the source of `lens/Scripts/DressShape.ts` |

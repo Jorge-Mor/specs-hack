@@ -230,9 +230,9 @@ func (s *server) handleIdentify(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out.json())
 }
 
-// product is a catalog dress or a product recognition found, by id.
+// product is a catalog dress or thing, or a product recognition found, by id.
 func (s *server) product(id string) (Product, bool) {
-	if p, ok := s.catalog.dress(id); ok {
+	if p, ok := s.catalog.find(id); ok {
 		return p, true
 	}
 	e, ok := s.identify.lookup(id)

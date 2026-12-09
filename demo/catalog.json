@@ -165,5 +165,28 @@
         { "label": "M", "available": false }
       ]
     }
+  ],
+  "things": [
+    {
+      "id": "bel05",
+      "name": "Brussels House BEL 05",
+      "maker": "Mini Keramika",
+      "colour": "White, brown roof",
+      "store": "Mini Keramika · ceramicminiatures.com",
+      "url": "https://ceramicminiatures.com/product/ceramic-miniature-of-original-house-in-brussels-bel-05/",
+      "description": "Handmade, hand-painted ceramic miniature of an original Brussels house, 17 cm tall. It doubles as a candle holder.",
+      "price": 67.25,
+      "shipping": 0,
+      "shipping_varies": true,
+      "currency": "EUR",
+      "checked": "2026-12-09",
+      "photos": {
+        "front": "https://ceramicminiatures.com/wp-content/uploads/2025/03/Bel_05.webp",
+        "back": ""
+      },
+      "sizes": [
+        { "label": "17 cm", "available": true }
+      ]
+    }
   ]
 }

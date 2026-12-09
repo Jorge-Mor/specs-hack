@@ -4,6 +4,8 @@
 
 You see a picture of a dress. You pinch the dress and pull it out of the picture. Now it hangs in front of you. You can turn it around, try it on in a mirror and buy it.
 
+It works for more than dresses. In the glasses version a house comes out of a painting the same way, at its real size, and you can buy it. And a person made from a photo can try the dresses on: you put a dress on her, walk her round the room, turn her, and save the outfit on her for later.
+
 ![Four moments in the glasses version: a dress in a gold frame, the dress pulled out on a hanger, an order with a shopping bag, and Look naming what it sees](media/lens.jpg)
 
 There are two versions:
@@ -68,6 +70,10 @@ The Lens does the same things for the SPECS glasses. Seven dresses stand in an a
 
 There is an eighth frame too, with a person in it. Pull her out and she steps down to the floor, as tall as a real person. She dances, and she walks after you when you walk away. She is not a real person: a computer made her picture, and we turned the picture into a 3D figure.
 
+She can also be the one who tries the dresses on. On Jorge's computer, the person in the eighth frame is made from Jorge's photo of Bo. A dress's label has a **Put it on Bo** button. Bo steps out of her frame wearing the dress. You can move her across the floor, turn her round, and save the outfit in her closet. The closet opens when you turn your left palm toward you. Bo's photo and the figure made from it are not in this repository.
+
+A ninth frame holds a painting of a Brussels square with a house in it. The house is a real thing you can buy: a 17 cm ceramic house from a shop called Mini Keramika. Pull it out and it stands in front of you at its real size. Turn it, and buy it from its label.
+
 ![The dancer in her frame, stepping out of it, and dancing in the room](media/dancer.jpg)
 
 Running it takes more set-up: Snap's Lens Studio, the web page's server, and a way for the Lens to reach that server. The Lens Studio project itself is not in this repository. The `lens` folder holds the code, pictures, 3D models and sounds we made for it. [How to run the Lens](lens/README.md)
@@ -77,9 +83,11 @@ Running it takes more set-up: Snap's Lens Studio, the web page's server, and a w
 | Part | Real or pretend |
 | --- | --- |
 | The dresses, their prices and their sizes | Real. They come from DVF Belgium's shop. |
+| The house and its price | Real. It is Mini Keramika's BEL 05, a ceramic miniature, €67.25 plus shipping. The 3D house was made by a computer from the shop's photo. |
 | Buying | Pretend, unless you add a key. With a key it can read the real total from the shop, and it still only places practice orders. |
 | Finding clothes for sale from a camera picture | Built, but it has only been tried with a stand-in for Google's search. |
 | Trying a dress on as an AI photo | Real, with a key for a service called FASHN. |
+| Trying a dress on Bo | Real in the Lens, but simple: the dress is laid over her and moves with her. It doesn't drape like cloth. |
 | The dancer | Made up. A computer drew her and built her; nobody posed for it. |
 | The glasses | Not tried yet. Everything ran in Lens Studio's preview on a computer. |
 
@@ -111,6 +119,7 @@ Some things here are not ours to give away:
 | What | Where | Whose it is |
 | --- | --- | --- |
 | DVF's dress photos, the pictures cut out of them, and the dresses' names | `demo/web/dresses/` and `lens/Textures/<dress>/`. They also show in the pictures and the video in `media/`. | Diane von Furstenberg and DVF Belgium. They are here to show the idea. Ask DVF before you reuse them. |
+| Mini Keramika's photo of the house, the house's name, and the 3D house made from the photo | `lens/Textures/house/photo.png` and `lens/Models/Bel05House.glb` | Mini Keramika (ceramicminiatures.com). Here to show the idea, like DVF's photos. |
 | three.js | `demo/web/vendor/three/` | Its authors, under the MIT licence in that folder |
 | MediaPipe and its models | `demo/web/vendor/mediapipe/` | Google, under the Apache 2.0 licence in that folder |
-| Generated 3D models and pictures | `lens/Models/*.glb`, `lens/Textures/LookRehearsal.jpg` and `lens/Textures/dancer/reference.png` | We made them with Snap's generators in Lens Studio. Check Snap's terms before you reuse them. |
+| Generated 3D models and pictures | `lens/Models/*.glb`, `lens/Textures/LookRehearsal.jpg`, `lens/Textures/dancer/reference.png` and `lens/Textures/house/backdrop.png` | We made them with Snap's generators in Lens Studio. Check Snap's terms before you reuse them. |

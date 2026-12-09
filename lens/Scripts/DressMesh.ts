@@ -32,48 +32,28 @@ interface Shell {
   indices: number[];
 }
 
-@component
-export class DressMesh extends BaseScriptComponent {
-  @input
-  @hint("Dress id in the catalog, e.g. sofia")
-  dressId: string = "sofia";
-  @input frontMaterial: Material;
-  @input backMaterial: Material;
-  @input
-  @hint("Sewn-in label, a child of this object; shown once the dress is a garment")
-  tag: SceneObject;
-  @input
-  @hint("Plain parent of the hanger model, a child of this object; grows in as the dress becomes a garment")
-  hanger: SceneObject;
-
-  morph = 0;
-  peel: Peel = restPeel();
-  shape: DressShape;
-
-  private shells: Shell[] = [];
+// A dress's two shells, front and back, as children of `parent`. The
+// dress in its picture morphs them; Wardrobe builds a second pair to put
+// the dress on someone.
+export class DressShells {
+  private readonly shells: Shell[];
   private grid: number[] = [];
 
-  onAwake() {
-    const data = SHAPES[this.dressId];
-    if (!data) throw new Error(`DressMesh: no shape for "${this.dressId}"; run demo/tools/dress_from_photos.py`);
-    this.shape = new DressShape(data);
+  constructor(parent: SceneObject, private readonly shape: DressShape, front: Material, back: Material) {
     this.shells = [
-      this.makeShell(-Math.PI / 2, (t, v) => this.shape.frontUV(t, v), this.frontMaterial, "dress-front"),
-      this.makeShell(Math.PI / 2, (t, v) => this.shape.backUV(t, v), this.backMaterial, "dress-back"),
+      this.makeShell(parent, -Math.PI / 2, (t, v) => shape.frontUV(t, v), front, "dress-front"),
+      this.makeShell(parent, Math.PI / 2, (t, v) => shape.backUV(t, v), back, "dress-back"),
     ];
-    this.apply();
   }
 
   // morph 0 = painted brushstroke, 1 = garment.
-  setShape(morph: number, peel: Peel) {
-    this.morph = morph;
-    this.peel = peel;
-    this.apply();
+  build(morph: number, peel: Peel) {
+    for (const s of this.shells) this.rebuildShell(s, morph, peel);
   }
 
-  private makeShell(theta0: number, uvFn: (theta: number, v: number) => [number, number], material: Material, name: string): Shell {
+  private makeShell(parent: SceneObject, theta0: number, uvFn: (theta: number, v: number) => [number, number], material: Material, name: string): Shell {
     const obj = global.scene.createSceneObject(name);
-    obj.setParent(this.getSceneObject());
+    obj.setParent(parent);
     const visual = obj.createComponent("Component.RenderMeshVisual") as RenderMeshVisual;
     visual.mainMaterial = material;
     const builder = new MeshBuilder([
@@ -103,33 +83,7 @@ export class DressMesh extends BaseScriptComponent {
     return { theta0, builder, visual, uvs, indices };
   }
 
-  private apply() {
-    for (const s of this.shells) this.rebuildShell(s);
-    if (this.tag) {
-      const tmp = [0, 0, 0];
-      this.shape.vertex(Math.PI, this.shape.BACK_TOP + 0.012, this.morph, this.peel, tmp);
-      const t = this.tag.getTransform();
-      // Just outside the back's fabric (the back faces -z).
-      t.setLocalPosition(new vec3(tmp[0], tmp[1], tmp[2] - 0.006));
-      t.setLocalRotation(quat.angleAxis(Math.PI, vec3.up()));
-      this.tag.enabled = this.morph > 0.6;
-    }
-    // A dress pulled out of its picture hangs from something. The hanger
-    // is as wide as this dress's shoulders, thinner than modelled so it
-    // stays inside the straps, and grows in over the second half of the
-    // morph: a flat dress in a picture has no hanger.
-    const grown = smoothstep(0.5, 1, this.morph);
-    this.hanger.enabled = grown > 0;
-    if (grown > 0) {
-      const across = Math.min(Math.max(2.1 * this.shape.halfWidth(0.07), 0.28), 0.4);
-      const s = (across / HANGER_CM) * grown;
-      const t = this.hanger.getTransform();
-      t.setLocalPosition(new vec3(0, HANGER_RISE, 0));
-      t.setLocalScale(new vec3(s, s, s * 0.6));
-    }
-  }
-
-  private rebuildShell(s: Shell) {
+  private rebuildShell(s: Shell, morph: number, peel: Peel) {
     const cols = NU + 1;
     const rows = NV + 1;
     const n = cols * rows;
@@ -138,7 +92,7 @@ export class DressMesh extends BaseScriptComponent {
     const tmp = [0, 0, 0];
     for (let j = 0; j < rows; j++) {
       for (let i = 0; i < cols; i++) {
-        this.shape.vertex(s.theta0 + (i / NU) * Math.PI, j / NV, this.morph, this.peel, tmp);
+        this.shape.vertex(s.theta0 + (i / NU) * Math.PI, j / NV, morph, peel, tmp);
         const k = (j * cols + i) * 3;
         g[k] = tmp[0];
         g[k + 1] = tmp[1];
@@ -185,6 +139,75 @@ export class DressMesh extends BaseScriptComponent {
       s.visual.mesh = b.getMesh();
     } else {
       print("DressMesh: MeshBuilder rejected the dress mesh");
+    }
+  }
+}
+
+@component
+export class DressMesh extends BaseScriptComponent {
+  @input
+  @hint("Dress id in the catalog, e.g. sofia")
+  dressId: string = "sofia";
+  @input frontMaterial: Material;
+  @input backMaterial: Material;
+  @input
+  @hint("Sewn-in label, a child of this object; shown once the dress is a garment")
+  tag: SceneObject;
+  @input
+  @hint("Plain parent of the hanger model, a child of this object; grows in as the dress becomes a garment")
+  hanger: SceneObject;
+
+  morph = 0;
+  peel: Peel = restPeel();
+  shape: DressShape;
+
+  private shells: DressShells;
+
+  // Every dress on the walls, by id, for whoever wants to wear one.
+  private static all: { [id: string]: DressMesh } = {};
+  static find(dressId: string): DressMesh | null {
+    return DressMesh.all[dressId] || null;
+  }
+
+  onAwake() {
+    const data = SHAPES[this.dressId];
+    if (!data) throw new Error(`DressMesh: no shape for "${this.dressId}"; run demo/tools/dress_from_photos.py`);
+    this.shape = new DressShape(data);
+    this.shells = new DressShells(this.getSceneObject(), this.shape, this.frontMaterial, this.backMaterial);
+    DressMesh.all[this.dressId] = this;
+    this.apply();
+  }
+
+  // morph 0 = painted brushstroke, 1 = garment.
+  setShape(morph: number, peel: Peel) {
+    this.morph = morph;
+    this.peel = peel;
+    this.apply();
+  }
+
+  private apply() {
+    this.shells.build(this.morph, this.peel);
+    if (this.tag) {
+      const tmp = [0, 0, 0];
+      this.shape.vertex(Math.PI, this.shape.BACK_TOP + 0.012, this.morph, this.peel, tmp);
+      const t = this.tag.getTransform();
+      // Just outside the back's fabric (the back faces -z).
+      t.setLocalPosition(new vec3(tmp[0], tmp[1], tmp[2] - 0.006));
+      t.setLocalRotation(quat.angleAxis(Math.PI, vec3.up()));
+      this.tag.enabled = this.morph > 0.6;
+    }
+    // A dress pulled out of its picture hangs from something. The hanger
+    // is as wide as this dress's shoulders, thinner than modelled so it
+    // stays inside the straps, and grows in over the second half of the
+    // morph: a flat dress in a picture has no hanger.
+    const grown = smoothstep(0.5, 1, this.morph);
+    this.hanger.enabled = grown > 0;
+    if (grown > 0) {
+      const across = Math.min(Math.max(2.1 * this.shape.halfWidth(0.07), 0.28), 0.4);
+      const s = (across / HANGER_CM) * grown;
+      const t = this.hanger.getTransform();
+      t.setLocalPosition(new vec3(0, HANGER_RISE, 0));
+      t.setLocalScale(new vec3(s, s, s * 0.6));
     }
   }
 }

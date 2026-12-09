@@ -113,6 +113,13 @@ export class DressController extends BaseScriptComponent {
   // The one dress off its canvas; pulling another sends it back.
   private static current: DressController | null = null;
 
+  // Sends dress `dressId` back into its picture if it is the one off its
+  // canvas: the avatar has just put it on.
+  static putAway(dressId: string) {
+    const c = DressController.current;
+    if (c && c.dress.dressId === dressId) c.reset(false);
+  }
+
   // The nameplate and the hanger reset for the next judge (label and all);
   // pulling another dress only sends this one home and closes its label.
   reset(forNextWearer: boolean) {

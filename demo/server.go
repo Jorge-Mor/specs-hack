@@ -92,6 +92,7 @@ func decodeBody(r *http.Request, v any) error {
 func (s *server) handleCatalog(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"dresses": s.catalog.Dresses,
+		"things":  s.catalog.Things,
 		"checkout": map[string]any{
 			"mode":      s.checkout.Mode(),
 			"label":     s.checkout.Label(),

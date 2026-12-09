@@ -12,6 +12,7 @@ import Event, { PublicApi } from "InteractionKit.lspkg/Utils/Event";
 import { Button } from "UIKit.lspkg/Scripts/Components/Button/Button";
 import { ElementContent } from "UIKit.lspkg/Scripts/Components/Content/ElementContent";
 import { Frame } from "UIKit.lspkg/Scripts/Components/Frame/Frame";
+import { FlexLayout } from "UIKit.lspkg/Scripts/Components/Layout2D/Flex/FlexLayout";
 import { Spinner } from "UIKit.lspkg/Scripts/Components/Loaders/Spinner/Spinner";
 import {
   BODY,
@@ -58,6 +59,8 @@ export interface LabelView {
   primary: string;
   secondary: string;
   tryOn: boolean;
+  // Put it on the avatar, e.g. "Put it on Bo"; "" hides the button.
+  wear: string;
   image: Texture | null;
 }
 
@@ -117,6 +120,7 @@ export class DressLabelUI extends BaseScriptComponent {
   private primaryEvent = new Event<void>();
   private secondaryEvent = new Event<void>();
   private tryOnEvent = new Event<void>();
+  private wearEvent = new Event<void>();
   private closeEvent = new Event<void>();
   // The wearer pinched the chip of `sizes[index]`.
   readonly onSize: PublicApi<number> = this.sizeEvent;
@@ -125,6 +129,7 @@ export class DressLabelUI extends BaseScriptComponent {
   readonly onPrimary: PublicApi<void> = this.primaryEvent;
   readonly onSecondary: PublicApi<void> = this.secondaryEvent;
   readonly onTryOn: PublicApi<void> = this.tryOnEvent;
+  readonly onWear: PublicApi<void> = this.wearEvent;
   // The wearer closed the panel with its own close button.
   readonly onClose: PublicApi<void> = this.closeEvent;
 
@@ -134,7 +139,6 @@ export class DressLabelUI extends BaseScriptComponent {
   // Which chip on the short row is standing in as the "more" chip, or -1.
   private moreAt = -1;
   private photo: Image;
-  private photoHost: SceneObject;
   private makerText: Text;
   private nameText: Text;
   private priceText: Text;
@@ -149,6 +153,10 @@ export class DressLabelUI extends BaseScriptComponent {
   private primary: { button: Button; label: ElementContent; host: SceneObject };
   private secondary: { button: Button; label: ElementContent; host: SceneObject };
   private tryOn: { button: Button; label: ElementContent; host: SceneObject };
+  private wear: { button: Button; label: ElementContent; host: SceneObject };
+  // Rows whose buttons come and go. A flex layout only lays out the
+  // children that were on when it started, so it is told to look again.
+  private buttonRows: FlexLayout[] = [];
   private pending: LabelView | null = null;
 
   onAwake() {
@@ -158,7 +166,7 @@ export class DressLabelUI extends BaseScriptComponent {
 
     item(col, W, HEADER_H, (h) => {
       const row = flex(h, FlexDirection.Row, W, HEADER_H, 1.5, FlexJustify.Start, FlexAlign.Center, "HeaderRow");
-      this.photoHost = item(row, PHOTO_W, HEADER_H, (c) => (this.photo = image(c, PHOTO_W, HEADER_H, this.imageMaterial)), "Photo");
+      item(row, PHOTO_W, HEADER_H, (c) => (this.photo = image(c, PHOTO_W, HEADER_H, this.imageMaterial)), "Photo");
       item(row, TITLES_W, HEADER_H, (c) => {
         const titles = flex(c, FlexDirection.Column, TITLES_W, HEADER_H, 0.2, FlexJustify.Center, FlexAlign.Start, "Titles");
         item(titles, TITLES_W, 2.4, (t) => (this.makerText = txt(t, "", CAPTION, TITLES_W, 2.4, HorizontalAlignment.Left, GOLD)), "LabelMaker");
@@ -200,6 +208,7 @@ export class DressLabelUI extends BaseScriptComponent {
 
     item(col, W, ACTION_H, (h) => {
       const row = flex(h, FlexDirection.Row, W, ACTION_H, 1, FlexJustify.Center, FlexAlign.Center, "Actions");
+      this.buttonRows.push(row.getComponent(FlexLayout.getTypeName()) as FlexLayout);
       item(row, SECONDARY_W, ACTION_H, (c) => {
         this.secondary = { ...button(c, SECONDARY_W, ACTION_H, "", "Ghost", () => this.secondaryEvent.invoke()), host: c };
       }, "LabelSecondary");
@@ -208,9 +217,18 @@ export class DressLabelUI extends BaseScriptComponent {
       }, "LabelPrimary");
     }, "ActionsCell");
 
-    item(col, W, TRYON_H, (c) => {
-      this.tryOn = { ...button(c, W, TRYON_H, "Try it on in the mirror", "Secondary", () => this.tryOnEvent.invoke(), { icon: this.tryOnIcon }), host: c };
-    }, "LabelTryOn");
+    // Trying it on: in the mirror, as yourself, or on the avatar.
+    item(col, W, TRYON_H, (h) => {
+      const row = flex(h, FlexDirection.Row, W, TRYON_H, 1, FlexJustify.Center, FlexAlign.Center, "TryOnRow");
+      this.buttonRows.push(row.getComponent(FlexLayout.getTypeName()) as FlexLayout);
+      const half = (W - 1) / 2;
+      item(row, half, TRYON_H, (c) => {
+        this.tryOn = { ...button(c, half, TRYON_H, "Mirror", "Secondary", () => this.tryOnEvent.invoke(), { icon: this.tryOnIcon }), host: c };
+      }, "LabelTryOn");
+      item(row, half, TRYON_H, (c) => {
+        this.wear = { ...button(c, half, TRYON_H, "", "Secondary", () => this.wearEvent.invoke()), host: c };
+      }, "LabelWear");
+    }, "TryOnCell");
 
     this.frame.onInitialized.add(() => {
       this.frame.innerSize = new vec2(W + PAD * 2, H + PAD * 2);
@@ -263,7 +281,9 @@ export class DressLabelUI extends BaseScriptComponent {
     this.priceText.text = v.price;
     this.headingText.text = v.heading;
     this.bodyText.text = v.body;
-    this.photoHost.enabled = !!v.image;
+    // The photo keeps its place in the row: the flex layout doesn't make
+    // room for a child switched on after it has laid the row out.
+    this.photo.enabled = !!v.image;
     if (v.image) this.photo.mainPass.baseTex = v.image;
 
     const wide = v.sizes.some((s) => longLabel(s.label));
@@ -287,6 +307,8 @@ export class DressLabelUI extends BaseScriptComponent {
     this.setButton(this.primary, v.primary);
     this.setButton(this.secondary, v.secondary);
     this.tryOn.host.enabled = v.tryOn;
+    this.setButton(this.wear, v.wear);
+    for (const row of this.buttonRows) row.refreshChildren();
   }
 
   private tapChip(i: number) {

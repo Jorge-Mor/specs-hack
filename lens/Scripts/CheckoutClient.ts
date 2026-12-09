@@ -1,6 +1,6 @@
 // Calls the demo backend (demo/ in this repo) from the Lens. Same contract
 // as demo/web/js/api.js:
-//   GET  /api/catalog                                    -> {dresses, checkout}
+//   GET  /api/catalog                                    -> {dresses, things, checkout}
 //   POST /api/quote  {dress, size, idempotency_key}      -> Outcome
 //   POST /api/order  {quote_id, idempotency_key, scenario?} -> Outcome
 //   POST /api/tryon  {dress, photo}                      -> TryOnResult
@@ -68,8 +68,12 @@ export interface Product {
   description: string;
   price: number;
   shipping: number;
+  // The store prices shipping at its own checkout.
+  shipping_varies?: boolean;
   currency: string;
   sizes: { label: string; available: boolean }[];
+  // False for the catalog's things (a house, not a dress): nothing to try on.
+  worn?: boolean;
 }
 
 // POST /api/tryon: "done" carries image (a data URI); "unavailable" (no
@@ -136,7 +140,7 @@ export class CheckoutClient extends BaseScriptComponent {
   private internetModule: InternetModule = require("LensStudio:InternetModule");
   private remoteMedia: RemoteMediaModule = require("LensStudio:RemoteMediaModule");
 
-  // The dresses on the walls, by id.
+  // The dresses on the walls and the other things painted there, by id.
   async catalog(): Promise<{ [id: string]: Product } | null> {
     try {
       const response = await this.internetModule.fetch(`${this.baseUrl}/api/catalog`, {
@@ -150,6 +154,10 @@ export class CheckoutClient extends BaseScriptComponent {
       const data = JSON.parse(await response.text());
       const byId: { [id: string]: Product } = {};
       for (const d of data.dresses as Product[]) byId[d.id] = d;
+      for (const t of (data.things || []) as Product[]) {
+        t.worn = false;
+        byId[t.id] = t;
+      }
       return byId;
     } catch (e) {
       print(`CheckoutClient: GET /api/catalog failed: ${e}`);

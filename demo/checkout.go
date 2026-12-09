@@ -10,9 +10,12 @@ import (
 	"time"
 )
 
-// Catalog is the gallery: every dress that has a portrait on the wall.
+// Catalog is the gallery: every dress that has a portrait on the wall, and
+// the other things painted there that can be bought. Things are not worn:
+// they have no garment, and the web gallery doesn't hang them.
 type Catalog struct {
 	Dresses []Product `json:"dresses"`
+	Things  []Product `json:"things"`
 }
 
 // Product is one dress shown in a painting. It is what the label displays;
@@ -27,7 +30,10 @@ type Product struct {
 	Description string  `json:"description"`
 	Price       float64 `json:"price"`
 	Shipping    float64 `json:"shipping"`
-	Currency    string  `json:"currency"`
+	// The store prices shipping at its checkout, by weight and country:
+	// Shipping above is then 0 and means nothing.
+	ShippingVaries bool   `json:"shipping_varies,omitempty"`
+	Currency       string `json:"currency"`
 	// The day the price and sizes above were read off the store's page.
 	Checked string `json:"checked"`
 	Photos  Photos `json:"photos"`
@@ -56,16 +62,22 @@ func parseCatalog(raw []byte) (Catalog, error) {
 		return c, fmt.Errorf("catalog.json: no dresses")
 	}
 	seen := map[string]bool{}
-	for i, p := range c.Dresses {
-		if !dressIDPattern.MatchString(p.ID) {
-			return c, fmt.Errorf("catalog.json: dress %d: id %q must match %s", i, p.ID, dressIDPattern)
-		}
-		if seen[p.ID] {
-			return c, fmt.Errorf("catalog.json: dress id %q is used twice", p.ID)
-		}
-		seen[p.ID] = true
-		if p.Name == "" || p.Currency == "" || len(p.Sizes) == 0 || p.Price <= 0 {
-			return c, fmt.Errorf("catalog.json: dress %q: name, currency, price and sizes are required", p.ID)
+	lists := []struct {
+		kind     string
+		products []Product
+	}{{"dress", c.Dresses}, {"thing", c.Things}}
+	for _, list := range lists {
+		for i, p := range list.products {
+			if !dressIDPattern.MatchString(p.ID) {
+				return c, fmt.Errorf("catalog.json: %s %d: id %q must match %s", list.kind, i, p.ID, dressIDPattern)
+			}
+			if seen[p.ID] {
+				return c, fmt.Errorf("catalog.json: id %q is used twice", p.ID)
+			}
+			seen[p.ID] = true
+			if p.Name == "" || p.Currency == "" || len(p.Sizes) == 0 || p.Price <= 0 {
+				return c, fmt.Errorf("catalog.json: %s %q: name, currency, price and sizes are required", list.kind, p.ID)
+			}
 		}
 	}
 	return c, nil
@@ -73,6 +85,19 @@ func parseCatalog(raw []byte) (Catalog, error) {
 
 func (c Catalog) dress(id string) (Product, bool) {
 	for _, p := range c.Dresses {
+		if p.ID == id {
+			return p, true
+		}
+	}
+	return Product{}, false
+}
+
+// find is a dress or a thing in the catalog, by id.
+func (c Catalog) find(id string) (Product, bool) {
+	if p, ok := c.dress(id); ok {
+		return p, true
+	}
+	for _, p := range c.Things {
 		if p.ID == id {
 			return p, true
 		}

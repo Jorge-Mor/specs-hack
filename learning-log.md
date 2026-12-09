@@ -12,6 +12,8 @@
 | Browser ✓ · Preview ✓ · glasses to try | Inspect a product label | Available sizes and the total are visible before confirmation. A sold-out option cannot be purchased in the fixture. |
 | Preview ✓ (real Gemini, stand-in for Vision) · glasses to try | Find what you're looking at | Pinching Find it names the things to wear in view. Picking one opens the label on a product, or says why not. |
 | Preview ✓ · glasses to try | Pull the person out of a picture | She steps down to the floor at her real height, dances, walks after you when you move away, and goes back when you pinch her nameplate. |
+| Preview ✓ · glasses to try | Dress the avatar | "Put it on Bo" on a dress's label puts the dress on her; she can be moved and turned; the palm view saves the outfit and puts it back on from her closet. |
+| Preview ✓ · glasses to try | Pull something that isn't a dress out of a painting and buy it | The house stands in front of you at its real 17 cm, turns, steps aside for its label, and the order goes through. |
 | To try | Three new wearers in the browser rehearsal | The rehearsal log says how many saw the back **on their own**. Don't mention the back. |
 | On device | Hand tracking and legibility | A new wearer can find the hem and read the label in the room lighting. Capture what Preview missed. |
 
@@ -39,6 +41,29 @@ Copy this entry when you try something. Add the newest session first.
 - Observed behavior and evidence (clip, screenshot, or commit)
 - Next change
 ```
+
+### 2026-12-09 · Bo tries the dresses on, and a house comes out of its painting
+
+- Environment: Lens Studio 5.25.0, signed in. SPECS 27 Preview (the headless one, and "Preview 1" for LEAF), driven over Lens Studio's MCP server with a simulated hand. Backend: fixture checkout, with FASHN switched off for the mirror test so it cost nothing. Tunnels: Cloudflare refused new quick tunnels (HTTP 429), so localhost.run, then Pinggy.
+- Asked for: "the photo of bo is the avatar that tries on the clothes in a 3d space that we can spin her around and move her around and save that outfit onto bo for later looking. But in general it should be for anything on a painting real or fake… it should be able to work even if the painting had like a building on it. pulling it off and seeing it in real space and the ability to buy it is important." Chosen with Jorge: the dress goes onto her as a live overlay, the other thing is a building, and the video comes after the build. Jorge also asked for a closet side in a palm view.
+- Made:
+  - Avatar mode in `DancerController` (`avatar`, `turnRing`): out of her picture she stands where she lands and looks at you. A pinch-drag moves her across the floor; sweeping the ring at her feet turns her.
+  - `Wardrobe`: **Put it on Bo** on a dress's label puts a second pair of the dress's own shells on her body, sized from the dress to her joints. The dress itself goes back into its photograph, and she steps out of her frame if she was in it. Her closet holds four outfits in persistent storage.
+  - `PalmView`: the left palm toward you opens a panel beside it, with her side (save, take off) and her closet (pinch one to put it on).
+  - `PaintingObject` and a ninth exhibit, "Evening on the Square": a painting from SPECS text-to-image with a house standing in it, a 3D model pressed flat (SPECS image-to-3D from the shop's photo of Mini Keramika's BEL 05, €67.25). Pulled, it comes to stand 55 cm in front of you at its real 17 cm on a stand. Its label opens 1.2 s later, and the house steps down to the left, clear of it, until the label closes.
+  - Backend: `things` in `demo/catalog.json`, quoted and ordered like a dress, with `shipping_varies` for a shop that prices shipping at checkout. Two Go tests: a thing can be quoted, and a thing can't take a dress's id.
+  - The label shows **Mirror** and **Put it on Bo** side by side, and has no try-on for a thing.
+- Observed in Preview, in a last run after every change: `salon-checkout` (26 s), `salon-mirror` (20 s, with FASHN off on the server), `house-buy` (22 s), `bo-avatar` (46 s), `dancer-out` (17 s) and `look-reach` (6 s) passed. `look-find` and `look-choose` weren't run: the server had no recognition. Captures show the house standing in its painting, out on its stand in the middle of the view, aside of its label, and ordered with the bag; Bo in Sofia's dress, moved, turned, and the palm view's closet listing "Sofia Dress · on".
+- Went wrong on the way:
+  - The palm view never opened under LEAF. It watched for the palm from the object a closed UI Kit Frame switches off. It now sits on the parent.
+  - In Preview the left hand, closing into a pinch, pressed a button on the palm view over its own palm. The panel now sits beside the palm and ignores presses once the palm has turned away.
+  - As first built, the house came out 28 cm below the eyes with its label open at once: about 24° down, outside the display's 39° height. It now stands in the middle of the view and steps aside only while its label is open.
+  - `house-buy` looked for the size chip `Size0`; "17 cm" is a long size name, so it is on the wide chip `WideSize0`.
+  - `look-reach` failed twice, each time with its IK hand about to pinch Look's frame instead of **Find it**: once with "Preview 1"'s camera left 1.6 m back and turned 10°, once, after the camera was reset, while the tunnel was down. It passed the other six times.
+  - localhost.run's free address changed after about 15 minutes, and the Lens's catalog requests got HTTP 502. Pinggy's free tunnel promises one address for 60 minutes.
+  - `PreviewInteractTool` answered "Interactable is disabled" to pinches on the label's buttons that it had in fact pressed: the label moved on to the next step each time.
+- Not tried: the glasses; FASHN's AI photo of Bo in a dress; a dress that drapes on her; buying the house from the shop itself (`CHECKOUT=store`).
+- Next: on the glasses, check that the dress reads as worn on Bo, that the palm view opens and stays clear of the fingers, and that the house at 55 cm is comfortable to look at.
 
 ### 2026-12-09 · Bo steps out of the frame and dances
 

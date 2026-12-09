@@ -3,14 +3,16 @@
 // opening the label never orders; only the primary button on the review
 // screen does. An "unknown" outcome offers no retry.
 //
-// The label serves two kinds of product: a dress in the salon (open) and
-// what Look found in the world (openFound), which can have look-alike
-// alternates to step through, more sizes than fit on one row, and a price
-// its shop only shows at checkout.
+// The label serves two kinds of product: one painted in the salon, a dress
+// or a thing like the house (open), and what Look found in the world
+// (openFound), which can have look-alike alternates to step through, more
+// sizes than fit on one row, and a price its shop only shows at checkout.
+// A dress can also be put on the avatar (offerWearing, onWear).
 //
 // This is the logic only. The panel is DressLabelUI, a UI Kit view that is
 // handed a LabelView each time something changes and reports which control
 // the wearer pinched. Runs in SPECS 27 Preview (Lens Studio 5.25.0).
+import Event, { PublicApi } from "InteractionKit.lspkg/Utils/Event";
 import { CheckoutClient, FoundItem, Outcome, Product, Quote } from "./CheckoutClient";
 import { DressAudio } from "./DressAudio";
 import { DressLabelUI, LabelSize, LabelView, chipsPerRow } from "./DressLabelUI";
@@ -73,6 +75,12 @@ export class LabelCheckout extends BaseScriptComponent {
   private camera: SceneObject | null = null;
   // Seconds the bag has been out, or -1 while it is away.
   private bagTime = -1;
+  // Who can wear what is on the label ("" for no one), set by Wardrobe.
+  private wearer = "";
+  private wearable: (id: string) => boolean = () => false;
+  private wearEvent = new Event<Product>();
+  // The wearer asked to see the product on the avatar.
+  readonly onWear: PublicApi<Product> = this.wearEvent;
 
   onAwake() {
     this.createEvent("OnStartEvent").bind(() => {
@@ -85,6 +93,11 @@ export class LabelCheckout extends BaseScriptComponent {
         if (!this.product || !this.camera) return;
         this.ui.hide(); // the mirror takes its place in view
         this.mirror.open(this.product.id, this.product.name, this.camera);
+      });
+      this.ui.onWear.add(() => {
+        if (!this.product) return;
+        this.ui.hide(); // the label goes, so the avatar can be seen
+        this.wearEvent.invoke(this.product);
       });
       this.loadCatalog();
     });
@@ -183,6 +196,13 @@ export class LabelCheckout extends BaseScriptComponent {
     return this.ui.isOpen;
   }
 
+  // Offers "Put it on <wearer>" on the labels of what `wearable` accepts.
+  offerWearing(wearer: string, wearable: (id: string) => boolean) {
+    this.wearer = wearer;
+    this.wearable = wearable;
+    this.render();
+  }
+
   // Opens the label on what Look found: the best match first, the rest one
   // "Next match" away. `image` is the first match's own photo, if it loaded.
   openFound(items: FoundItem[], camera: SceneObject, image: Texture | null) {
@@ -218,6 +238,11 @@ export class LabelCheckout extends BaseScriptComponent {
   // The panel goes away with its dress (it went back into its painting).
   closeFor(dressId: string) {
     if (dressId === this.dressId) this.ui.hide();
+  }
+
+  // The label is in view on product `id`, not on something Look found.
+  isOpenFor(id: string): boolean {
+    return this.ui.isOpen && this.dressId === id && this.found.length === 0;
   }
 
   private close() {
@@ -316,7 +341,7 @@ export class LabelCheckout extends BaseScriptComponent {
   private priceLine(p: Product): string {
     const item = this.found.length > 0 ? this.found[this.foundIndex] : null;
     if (item && !item.price_known) return "Price at checkout";
-    return `${money(p.price, p.currency)} · ${p.shipping ? money(p.shipping, p.currency) + " shipping" : "free shipping"}`;
+    return `${money(p.price, p.currency)} · ${p.shipping_varies ? "shipping at checkout" : p.shipping ? money(p.shipping, p.currency) + " shipping" : "free shipping"}`;
   }
 
   private makerLine(p: Product): string {
@@ -339,6 +364,7 @@ export class LabelCheckout extends BaseScriptComponent {
       primary: "",
       secondary: "",
       tryOn: false,
+      wear: "",
       image: this.image,
     };
     if (!p) {
@@ -360,7 +386,8 @@ export class LabelCheckout extends BaseScriptComponent {
         }
         view.sizes = this.sizes();
         view.moreSizes = p.sizes.length > view.sizes.length;
-        view.tryOn = true;
+        view.tryOn = p.worn !== false;
+        if (this.wearer && this.found.length === 0 && this.wearable(p.id)) view.wear = `Put it on ${this.wearer}`;
         break;
       case "quoting":
         view.heading = `Size ${this.size}`;
@@ -370,7 +397,7 @@ export class LabelCheckout extends BaseScriptComponent {
       case "review": {
         const q = this.quote!;
         const lines = q.lines.map((l) => `${l.name}${l.quantity > 1 ? " × " + l.quantity : ""}  ${money(l.line_total, q.currency)}`);
-        lines.push(`Shipping  ${q.shipping ? money(q.shipping, q.currency) : "free"}`);
+        lines.push(`Shipping  ${q.shipping ? money(q.shipping, q.currency) : p.shipping_varies ? "not included" : "free"}`);
         if (q.tax) lines.push(`Tax  ${money(q.tax, q.currency)}`);
         if (q.store_host) lines.push(`Total from ${q.store_host}'s own checkout.`);
         if (!q.final) lines.push("The store says it may still change.");

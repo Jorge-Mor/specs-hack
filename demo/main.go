@@ -68,10 +68,10 @@ func main() {
 			},
 		}
 		if mode == "store" {
-			// Each dress's real store total, read by rehearsing the checkout
+			// Each product's real store total, read by rehearsing the checkout
 			// on its own product page; orders still go to the practice shop.
 			cfg.Store = true
-			cfg.Dresses = catalog.Dresses
+			cfg.Dresses = append(append([]Product{}, catalog.Dresses...), catalog.Things...)
 			if cfg.QuoteTTL, err = time.ParseDuration(env("STORE_QUOTE_TTL", "45m")); err != nil {
 				log.Fatalf("STORE_QUOTE_TTL: %v", err)
 			}

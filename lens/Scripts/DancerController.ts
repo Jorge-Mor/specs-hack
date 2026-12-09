@@ -9,6 +9,12 @@
 //              after you. Pinch her to stop or start the dancing.
 //   returning→ pinch the nameplate and she goes back into the picture
 //
+// As an avatar (the avatar input) she is someone to dress instead: out of
+// the picture she stands where she lands and looks at you. Pinch her and
+// drag to move her across the floor (sideways, or up and down for further
+// and nearer); sweep the ring at her feet to turn her round. Wardrobe puts
+// clothes on her.
+//
 // She is a generated figure (SPECS image-to-3D from a generated picture),
 // given a skeleton by lens/Models/rig_person.js. Its joints have no rotation
 // at rest, so every pose below is plain angles about x (nod, swing forward
@@ -61,6 +67,8 @@ const TURN_SPEED = 220 * DEG; // rad/s
 // Closer than this to the wearer she steps back, until she is this far.
 const TOO_CLOSE = 85;
 const ROOM_ENOUGH = 115;
+// The turning ring's radius, in cm: its near edge follows the hand.
+const RING_RADIUS = 36;
 
 // Standing: breathing, and her weight drifting from foot to foot. Her arms
 // are already let down by the stance (see findStance).
@@ -172,6 +180,13 @@ export class DancerController extends BaseScriptComponent {
   @input
   @hint("How far the walk clip's steps carry her in a second, as a share of her height: animate_person.mjs prints it")
   walkClipSpeed: number = 0.6;
+  @input
+  @hint("Out of the picture she stands to be dressed: a pinch-drag moves her, the ring turns her")
+  avatar: boolean = false;
+  @input
+  @allowUndefined
+  @hint("Ring at her feet with an Interactable and a collider: sweep it to turn her (avatar only)")
+  turnRing: SceneObject;
 
   private state: DancerState = "painted";
   private joints: { [name: string]: Transform } = {};
@@ -208,6 +223,12 @@ export class DancerController extends BaseScriptComponent {
   private fadeFrom: { [name: string]: quat } = {};
   private fadeHipsFrom = vec3.zero();
   private fadeT = 1;
+  // As an avatar: where her feet were when the pinch that moves her began,
+  // and where it has asked them to go; the ring's pinch and her heading then.
+  private moveFrom: vec3 | null = null;
+  private moveTo: vec3 | null = null;
+  private ringStart: vec3 | null = null;
+  private ringHeading = 0;
 
   onAwake() {
     this.createEvent("OnStartEvent").bind(() => {
@@ -233,6 +254,15 @@ export class DancerController extends BaseScriptComponent {
       // arrives as "outside".
       this.hit.onTriggerEndOutside.add(() => this.onRelease());
       this.resetButton.onTriggerEnd.add(() => this.sendBack());
+      if (this.turnRing) {
+        const ring = this.turnRing.getComponent(Interactable.getTypeName()) as Interactable;
+        ring.onTriggerStart.add((e: InteractorEvent) => this.onRingStart(e));
+        ring.onTriggerUpdate.add((e: InteractorEvent) => this.onRingTurn(e));
+        ring.onTriggerEnd.add(() => (this.ringStart = null));
+        ring.onTriggerCanceled.add(() => (this.ringStart = null));
+        ring.onTriggerEndOutside.add(() => (this.ringStart = null));
+        this.turnRing.enabled = false;
+      }
       this.toPicture();
     });
     this.createEvent("LateUpdateEvent").bind(() => this.onUpdate(getDeltaTime()));
@@ -251,6 +281,19 @@ export class DancerController extends BaseScriptComponent {
   // A joint's angles as last posed, in degrees about x, y and z.
   jointAngles(name: string): [number, number, number] {
     return this.pose[name] || [0, 0, 0];
+  }
+
+  // Where a joint is in `body`'s own space, in which her feet are the
+  // origin, she faces +z and is 100 tall whether she is a picture or out.
+  bodyPoint(name: string): vec3 | null {
+    const joint = this.joints[name];
+    if (!joint) return null;
+    return this.body.getTransform().getInvertedWorldTransform().multiplyPoint(joint.getWorldPosition());
+  }
+
+  // Out of the picture, if she is in it: she steps out as if pulled.
+  comeOut() {
+    if (this.state === "painted" || this.state === "leaning") this.stepOut();
   }
 
   private findJoints(o: SceneObject) {
@@ -356,6 +399,7 @@ export class DancerController extends BaseScriptComponent {
     this.danceWeight = 0;
     this.walkingNow = false;
     this.backingNow = false;
+    this.moveTo = null;
     this.place(this.paintedAnchor.getTransform().getWorldPosition(), this.paintedHeading(), this.paintedScale(), FLAT);
   }
 
@@ -377,6 +421,11 @@ export class DancerController extends BaseScriptComponent {
 
   private onPinch(e: InteractorEvent) {
     if (this.state === "out") {
+      if (this.avatar) {
+        this.moveFrom = this.figure.getTransform().getWorldPosition();
+        this.grabStart = this.pinchPoint(e);
+        return;
+      }
       this.wantsDance = !this.wantsDance;
       DressAudio.play(this.wantsDance ? "LabelFound" : "TurnSwish");
       return;
@@ -388,9 +437,11 @@ export class DancerController extends BaseScriptComponent {
   }
 
   private onPull(e: InteractorEvent) {
-    if (this.state !== "leaning" || !this.grabStart) return;
+    if (!this.grabStart) return;
     const p = this.pinchPoint(e);
     if (!p) return;
+    if (this.state === "out" && this.moveFrom) this.moveTo = this.moved(this.moveFrom, p.sub(this.grabStart));
+    if (this.state !== "leaning") return;
     this.lean = Math.min(1, p.sub(this.grabStart).length / this.pullDistance);
     if (this.lean >= 1) this.stepOut();
   }
@@ -398,6 +449,49 @@ export class DancerController extends BaseScriptComponent {
   private onRelease() {
     if (this.state === "leaning") this.state = "painted"; // sinks back in onUpdate
     this.grabStart = null;
+    this.moveFrom = null;
+  }
+
+  // Where a pinch that moved by `drag` sends her feet from `from`: along
+  // the floor as the hand goes sideways, and away as it goes up or out. A
+  // hand held out moves her as far as it covers at her distance.
+  private moved(from: vec3, drag: vec3): vec3 {
+    const cam = this.camera.getTransform();
+    const eye = cam.getWorldPosition();
+    const right = new vec3(cam.right.x, 0, cam.right.z).normalize();
+    const away = new vec3(cam.back.x, 0, cam.back.z).normalize();
+    const gain = global.deviceInfoSystem.isEditor() ? 1 : Math.max(1, from.sub(eye).length / 45);
+    const to = from.add(right.uniformScale(drag.dot(right) * gain)).add(away.uniformScale((drag.dot(away) + 2 * drag.y) * gain));
+    // Never into the wearer.
+    const gap = new vec3(to.x - eye.x, 0, to.z - eye.z);
+    const near = gap.length < TOO_CLOSE ? eye.add(gap.normalize().uniformScale(TOO_CLOSE)) : to;
+    return new vec3(near.x, this.floorY, near.z);
+  }
+
+  private onRingStart(e: InteractorEvent) {
+    if (this.state !== "out") return;
+    this.ringStart = this.pinchPoint(e);
+    this.ringHeading = this.heading;
+    DressAudio.play("TurnSwish");
+  }
+
+  // The ring's near edge goes the way the hand sweeps, and she turns with
+  // it. The sweep is taken as the angle it subtends at the eye, carried out
+  // to her, so a hand held out at arm's length turns her as much as the
+  // editor's pointer at her feet.
+  private onRingTurn(e: InteractorEvent) {
+    if (this.state !== "out" || !this.ringStart) return;
+    const p = this.pinchPoint(e);
+    if (!p) return;
+    const cam = this.camera.getTransform();
+    const eye = cam.getWorldPosition();
+    const feet = this.figure.getTransform().getWorldPosition();
+    const sweep = (p.sub(this.ringStart).dot(cam.right) / Math.max(p.sub(eye).length, 10)) * feet.sub(eye).length;
+    // Turning her by +a moves the near edge along (cos b, 0, -sin b), b
+    // being the way from her to the wearer.
+    const b = this.headingTo(feet, eye);
+    const along = new vec3(Math.cos(b), 0, -Math.sin(b)).dot(cam.right) >= 0 ? 1 : -1;
+    this.heading = this.ringHeading + (along * sweep) / RING_RADIUS;
   }
 
   private stepOut() {
@@ -406,6 +500,7 @@ export class DancerController extends BaseScriptComponent {
     this.state = "stepping";
     this.stateT = 0;
     this.wantsDance = true;
+    this.moveTo = null;
     DressAudio.play("TearFree");
   }
 
@@ -472,6 +567,14 @@ export class DancerController extends BaseScriptComponent {
         DressAudio.play("GarmentSettle");
         print("DancerController: she is out of the picture");
       }
+    } else if (this.state === "out" && this.avatar) {
+      // She stands to be dressed, gliding to wherever she is moved.
+      const pos = this.figure.getTransform().getWorldPosition();
+      const next = vec3.lerp(pos, this.moveTo || pos, 1 - Math.exp(-12 * dt));
+      this.walkWeight = Math.max(0, this.walkWeight - dt / 0.3);
+      this.danceWeight = Math.max(0, this.danceWeight - dt / 0.35);
+      this.place(new vec3(next.x, this.floorY, next.z), this.heading, life, 1);
+      lookAtWearer = 1;
     } else if (this.state === "out") {
       const t = this.figure.getTransform();
       const pos = t.getWorldPosition();
@@ -518,6 +621,16 @@ export class DancerController extends BaseScriptComponent {
       if (t >= 1) this.toPicture();
     }
     this.useClip(want);
+    if (this.turnRing) {
+      const show = this.avatar && this.state === "out";
+      if (this.turnRing.enabled !== show) this.turnRing.enabled = show;
+      if (show) {
+        const feet = this.figure.getTransform().getWorldPosition();
+        const ring = this.turnRing.getTransform();
+        ring.setWorldPosition(new vec3(feet.x, this.floorY + 0.5, feet.z));
+        ring.setWorldRotation(quat.angleAxis(this.heading, Y));
+      }
+    }
     if (want && want === this.walkClip && this.player) this.player.getClip(want).playbackSpeed = walkRate;
 
     // The pose: standing, with walking and dancing mixed in by their weights.

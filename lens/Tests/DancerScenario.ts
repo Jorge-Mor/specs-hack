@@ -4,6 +4,7 @@
 // Guards the things that go wrong silently with a generated, auto-rigged
 // figure: joints that weren't found (she would never move), and a figure
 // left flat, floating or the wrong size once she is out.
+// She is tested as the dancer, not the avatar (AvatarScenario does that).
 import { Scenario } from "Leaf.lspkg/Scenarios/scenario/Scenario";
 import { LeafHandInteractor } from "Leaf.lspkg/Interactors/interactor/LeafTwoHandInteractor";
 import { expect } from "Leaf.lspkg/Utils/common/Expect";
@@ -26,6 +27,7 @@ export class DancerScenario extends Scenario {
       return Math.hypot(d.x, d.z);
     };
 
+    dancer.avatar = false;
     // In her picture she is flat and a little under a metre tall.
     expect(dancer.currentState).toBe("painted");
     expect(body.getLocalScale().z < 0.1).toBe(true);

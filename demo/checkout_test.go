@@ -124,6 +124,26 @@ func testDress(t *testing.T) Product {
 	return p
 }
 
+// The house in the Lens's painting is bought like a dress: its label quotes
+// it by its catalog id.
+func TestCatalogThingCanBeQuoted(t *testing.T) {
+	c := &countingCheckout{}
+	h := newServer(testCatalog(t), c, nil, t.TempDir()+"/log").routes()
+	out := post(t, h, "/api/quote", `{"dress":"bel05","size":"17 cm","idempotency_key":"k1"}`)
+	if out.Status != StatusQuoted || c.quotes.Load() != 1 {
+		t.Fatalf("got %s (%s) with %d store calls", out.Status, out.Message, c.quotes.Load())
+	}
+}
+
+// A thing with a dress's id would make that label sell the wrong product.
+func TestCatalogRefusesAThingWithADresssID(t *testing.T) {
+	raw := `{"dresses":[{"id":"sofia","name":"Sofia","currency":"EUR","price":615,"sizes":[{"label":"S","available":true}]}],
+		"things":[{"id":"sofia","name":"House","currency":"EUR","price":67,"sizes":[{"label":"17 cm","available":true}]}]}`
+	if _, err := parseCatalog([]byte(raw)); err == nil || !strings.Contains(err.Error(), "used twice") {
+		t.Fatalf("got %v, want the id refused as used twice", err)
+	}
+}
+
 func TestSoldOutSizeNeverReachesTheStore(t *testing.T) {
 	c := &countingCheckout{}
 	h := newServer(testCatalog(t), c, nil, t.TempDir()+"/log").routes()
