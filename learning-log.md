@@ -4,7 +4,7 @@
 
 | Status | Practice | How to tell it worked |
 | --- | --- | --- |
-| Done 2026-12-02 | Open a SPECS 27 project and connect CLAD | CLAD's skills, followed from a clone in `~/Projects/ls-extensions`, rebuilt the Lens over Lens Studio's MCP server, and its five LEAF scenarios pass in Preview. Still to do: install the `ls-clad` plugin in Claude Code. [Steps](lens/README.md#how-clad-was-used) |
+| Done 2026-12-02 | Open a SPECS 27 project and connect CLAD | CLAD's skills, followed from a clone in `~/Projects/ls-extensions`, rebuilt the Lens over Lens Studio's MCP server, and its five LEAF scenarios pass in Preview. The `ls-clad` plugin (1.1.0) was installed in Claude Code on 2026-12-09. [Steps](lens/README.md#how-clad-was-used) |
 | Done 2026-11-29 | Compile `lens/Scripts` in the Fetch sample | `RecompileTypeScriptTool` reports "TypeScript compilation succeeded!" |
 | To try | Study a ShotScout session | Link one original prompt or session and describe the corresponding behavior you can see in the submission video. |
 | Browser ✓ · Preview ✓ · glasses to try | Pull a dress from a flat portrait | The hem follows the grab, the dress separates, and the picture shows where it came from. |

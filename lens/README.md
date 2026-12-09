@@ -155,7 +155,7 @@ CLAD is a plugin of skills and agents (`ls-clad`, from [ls-extensions](https://g
 
 The generated models, the generated photo and Gemini all need Lens Studio signed in to SPECS (profile menu, top right). Still unused: voice input, which only runs on the glasses, Gemini Live, shader and VFX graphs, the performance tools and publishing.
 
-To work on the Lens with CLAD yourself, open the project in Lens Studio, run `claude` in `~/Projects/dress-lens`, then:
+To work on the Lens with CLAD yourself, open the project in Lens Studio and run `claude` in `~/Projects/dress-lens`. The `ls-clad` plugin is installed for Jorge's user on his Mac since December 9. On another computer, install it first:
 
 ```text
 /plugin marketplace add lens-studio-devs/ls-extensions
@@ -163,7 +163,7 @@ To work on the Lens with CLAD yourself, open the project in Lens Studio, run `cl
 /reload-plugins
 ```
 
-`/mcp` should list `lens-studio`. The server listens on `localhost:50040`, and Lens Studio writes the connection details to `.mcp.json` in the project. A useful first prompt: *"Run the LEAF scenario salon-checkout in Preview and show me the Preview panel at each step."*
+`/mcp` should list `lens-studio`; the first time, Claude Code asks whether to use the project's server, and you say yes. The server listens on `localhost:50040`, and Lens Studio writes the connection details to `.mcp.json` in the project. A useful first prompt: *"Run the LEAF scenario salon-checkout in Preview and show me the Preview panel at each step."*
 
 ## Learned building it
 

@@ -12,7 +12,7 @@ Building starts **Thursday 10 December at 11:00**, when the glasses are checked 
 
 | Do | Done when |
 | --- | --- |
-| ~~Install Lens Studio and git-lfs, build the scene~~ Done November 29 (`~/Projects/dress-lens`). ~~Connect CLAD~~ Done December 2: its skills, from a clone in `~/Projects/ls-extensions`, rebuilt the Lens over Lens Studio's MCP server. Still to do: install the plugin in Claude Code ([steps](lens/README.md#how-clad-was-used)) | `/mcp` lists `lens-studio` and `/plugin` lists `ls-clad` |
+| ~~Install Lens Studio and git-lfs, build the scene~~ Done November 29 (`~/Projects/dress-lens`). ~~Connect CLAD~~ Done December 2: its skills, from a clone in `~/Projects/ls-extensions`, rebuilt the Lens over Lens Studio's MCP server. ~~Install the plugin in Claude Code~~ Done December 9: `ls-clad` 1.1.0. Still to do: with the project open in Lens Studio, run `claude` in `~/Projects/dress-lens` and approve `lens-studio` when it asks ([steps](lens/README.md#how-clad-was-used)) | `/mcp` lists `lens-studio` and `/plugin` lists `ls-clad` |
 | ~~Sign in to Lens Studio for SPECS~~ Done December 2. Generated 3D models and Gemini are now in the Lens. Still to do: find out how long a gateway token lasts; ours still worked after 157 minutes ([Gateway tokens](lens/README.md#gateway-tokens)) | You know when a token stops, or you make new ones before each demo and the `look-choose` test passes |
 | Run three people through the browser rehearsal with one sentence: "Pull the dress out of the picture." | The rehearsal log shows how many saw the back **on their own** |
 | Decide between a virtual painting and a physical print | If you choose the print: render `portrait-void-print` from `/export.html` and print it at 90 × 120 cm, on a backing that stays flat |
